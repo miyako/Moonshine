@@ -223,8 +223,8 @@ def test_4d(root, tool4d, component=None, model=None, audio=None):
         request.write_text(json.dumps({"status": str(staged_output),
                                       "expectCompiled": component is not None,
                                       "executable": str(executable),
-                                      "model": str(model.resolve()) if model else "",
-                                      "audio": str(audio.resolve()) if audio else ""},
+                                      "model": str(Path(model).resolve()) if model else "",
+                                      "audio": str(Path(audio).resolve()) if audio else ""},
                                      ensure_ascii=False) + "\n",
                            encoding="utf-8")
         subprocess.run([str(Path(tool4d).resolve()), str(host / "Project" / "Host.4DProject"),
