@@ -3,20 +3,24 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 STARTERS = ROOT / "cli-starters"
-ERROR = (
-    b'{"protocol":1,"error":{"code":"invalid_arguments","message":'
-    b'"expected greet --name <non-empty UTF-8 name> or --version"}}\n'
-)
+CONTRACT = ROOT / "tests" / "cli-contract.json"
+ENVELOPE = b'{"protocol":1,"kind":"error"'
+# Bump version rewrites this literal; the test proves it tracks package.json.
+VERSION_ENVELOPE = '{"protocol":1,"version":"1.0.0"}'
+sys.path.insert(0, str(ROOT / "scripts"))
+import build_cli
 
 
-def json_line(value):
-    return (json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+def execute(executable, arguments, timeout=30):
+    return subprocess.run([os.fspath(executable), *arguments],
+                          capture_output=True, timeout=timeout)
 
 
 class ContractTests:
@@ -73,6 +77,25 @@ class ContractTests:
         root = Path(scratch.name)
         source = root / "source"
         shutil.copytree(original, source)
+        # The CLI project includes repository-level cmake/ modules and the
+        # vendored single-header libraries next to it.
+        for name in ("cmake", "third_party"):
+            sibling = original.parent / name
+            if not sibling.is_dir():
+                continue
+            if name == "third_party":
+                # Only the vendored headers; the sherpa-onnx checkout is huge.
+                (source.parent / name).mkdir()
+                for entry in sibling.iterdir():
+                    if entry.name == "sherpa-onnx":
+                        continue
+                    target = source.parent / name / entry.name
+                    if entry.is_dir():
+                        shutil.copytree(entry, target)
+                    else:
+                        shutil.copy2(entry, target)
+            else:
+                shutil.copytree(sibling, source.parent / name)
         environment = os.environ.copy()
         executable_name += ".exe" if os.name == "nt" else ""
         execution_directory = root / "executables with spaces"
@@ -98,9 +121,11 @@ class ContractTests:
         else:
             build = root / "build"
             built_executable = build / executable_name
+            sherpa = ROOT / "third_party" / "sherpa-onnx"
             commands = [
                 ["cmake", "-S", str(source), "-B", str(build),
                  "-DCMAKE_BUILD_TYPE=Release",
+                 *(["-DSHERPA_ONNX_SOURCE_DIR=" + str(sherpa)] if sherpa.is_dir() else []),
                  *([] if os.name == "nt" else ["-DCMAKE_CXX_COMPILER=" + compiler]),
                  *(["-A", "x64"] if os.name == "nt" else [])],
                 ["cmake", "--build", str(build), "--config", "Release"],
@@ -121,58 +146,40 @@ class ContractTests:
         if cls.language != "go":
             shutil.copy2(built_executable, cls.executable)
 
-    def assert_result(self, arguments, status, stdout, stderr):
-        result = subprocess.run(
-            [os.fspath(self.executable), *arguments], capture_output=True, timeout=10
-        )
-        self.assertEqual(result.returncode, status)
-        self.assertEqual(result.stdout, stdout)
-        self.assertEqual(result.stderr, stderr)
+    def test_contract_vectors(self):
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        build_cli.smoke_test(self.executable, version, CONTRACT)
 
-    def test_version(self):
-        self.assert_result(["--version"], 0, b'{"protocol":1,"version":"0.1.0"}\n', b"")
+    def test_version_envelope_tracks_component_version(self):
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        self.assertEqual(json.loads(VERSION_ENVELOPE), {"protocol": 1, "version": version})
 
-    def test_name(self):
-        self.assertIn(" ", str(self.executable))
-        name = '😀 "quoted" \\backslash; \'$()\''
-        self.assert_result(
-            ["greet", "--name", name], 0,
-            json_line({"protocol": 1, "message": "Hello, " + name + "!"}), b"",
-        )
+    def test_json_version_reports_component_version(self):
+        version = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))["version"]
+        result = execute(self.executable, ["--version", "--json"])
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stderr, b"")
+        payload = json.loads(result.stdout.decode("utf-8"))
+        self.assertEqual(payload["protocol"], 1)
+        self.assertEqual(payload["version"], version)
+        self.assertEqual(payload["name"], "moonshine-cli")
 
-    def test_names(self):
-        names = [
-            "World", "two words", " ", " leading and trailing ",
-            "世界 café 😀", 'a"b\\c', "line\nbreak", "\t\r\b\f",
-            "".join(chr(value) for value in range(1, 32)),
-            "<>&/\u2028\u2029", "\u007f\u0080\u07ff\u0800\uffff\U0010ffff",
-            "--version", "$(echo not-executed); `echo nope`",
-        ]
-        for name in names:
-            with self.subTest(name=name):
-                self.assert_result(
-                    ["greet", "--name", name], 0,
-                    json_line({"protocol": 1, "message": "Hello, " + name + "!"}), b"",
-                )
+    def test_executable_path_carries_spaces(self):
+        self.assertIn(" ", os.fspath(self.executable))
 
-    def test_invalid_arguments(self):
-        cases = [
-            [], [""], ["unknown"], ["greet"], ["greet", "--name"],
-            ["greet", "--name", ""], ["greet", "World"],
-            ["greet", "--name=World"], ["greet", "--unknown", "World"],
-            ["greet", "--name", "World", "--name", "Again"],
-            ["greet", "--name", "World", "extra"],
-            ["--name", "World", "greet"], ["greet", "--version"],
-            ["--version", "extra"], ["--version", "--version"],
-            ["greet", "--name", "World", "--version"],
-            ["GREET", "--name", "World"], ["greet", "--Name", "World"],
-        ]
-        for arguments in cases:
+    def test_rejected_arguments_use_the_protocol_envelope(self):
+        for arguments in ([], [""], ["nonsense-command"], ["transcribe"],
+                          ["transcribe", "--input"], ["--nope", "extra"]):
             with self.subTest(arguments=arguments):
-                self.assert_result(arguments, 2, b"", ERROR)
+                result = execute(self.executable, arguments)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, b"")
+                self.assertTrue(result.stderr.startswith(ENVELOPE),
+                                result.stderr.decode("utf-8", errors="replace"))
+                result.stderr.decode("utf-8")
 
     @unittest.skipUnless(os.name == "posix", "raw byte arguments require POSIX")
-    def test_malformed_utf8(self):
+    def test_malformed_utf8_arguments_are_rejected_safely(self):
         malformed = [
             b"\x80", b"\xff", b"\xc0\xaf", b"\xc1\xbf", b"\xc2",
             b"\xe2\x82", b"\xe2(\xa1", b"\xe0\x80\x80", b"\xed\xa0\x80",
@@ -180,14 +187,12 @@ class ContractTests:
             b"\xf8\x88\x80\x80\x80", b"valid\xfe",
         ]
         for value in malformed:
-            for arguments in (
-                [b"greet", b"--name", value],
-                [value, b"--name", b"World"],
-                [b"greet", value, b"World"],
-                [b"--version", value],
-            ):
-                with self.subTest(arguments=arguments):
-                    self.assert_result(arguments, 2, b"", ERROR)
+            with self.subTest(value=value):
+                result = subprocess.run([os.fspath(self.executable), value],
+                                        capture_output=True, timeout=30)
+                self.assertNotEqual(result.returncode, 0)
+                result.stderr.decode("utf-8")
+                self.assertTrue(result.stderr.startswith(ENVELOPE))
 
 
 class GoCLI(ContractTests, unittest.TestCase):

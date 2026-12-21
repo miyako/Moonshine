@@ -1,5 +1,16 @@
 {
   "schema": 1,
   "profile": "cli-universal-v1",
-  "version_surfaces": []
+  "version_surfaces": [
+    {
+      "kind": "literal",
+      "path": "cli/include/moonshine/version.hpp",
+      "prefix": "MOONSHINE_VERSION \"",
+      "suffix": "\"",
+      "count": 1
+    }
+  ],
+  "additional_workflows": [
+    "cli.yml"
+  ]
 }

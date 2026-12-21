@@ -27,6 +27,9 @@ class CompilerTests(unittest.TestCase):
         self.feature_class = config.get("feature_class", "Greeting")
         shutil.copytree(ROOT / "component" / self.name, self.root / "component" / self.name)
         self.project = self.root / "component" / self.name / "Project" / (self.name + ".4DProject")
+        # A working copy may carry generated compiler output; the fixture must
+        # start from a clean component so its own symlink checks are meaningful.
+        shutil.rmtree(self.project.parent / "DerivedData", ignore_errors=True)
         self.status = self.root / "build/compile-status.json"
 
     def result(self, args, **kwargs):

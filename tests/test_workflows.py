@@ -81,12 +81,41 @@ class WorkflowTests(unittest.TestCase):
         for name in ("extra.yml", "extra.yaml"):
             path = self.root / ".github/workflows" / name
             path.write_text("name: Extra\n")
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "exactly"):
+            with self.subTest(name=name), self.assertRaisesRegex(
+                    ValueError, "unexpected workflow files"):
                 workflow_contract.validate(self.root)
             path.unlink()
         self.mutate("ci", lambda value: value.update(name="Other"))
         with self.assertRaisesRegex(ValueError, "names"):
             workflow_contract.validate(self.root)
+
+    def test_declared_additional_workflow_is_accepted(self):
+        path = self.root / ".github/workflows" / "extra.yml"
+        path.write_text("name: Extra\non: workflow_dispatch\njobs:\n  job:\n"
+                        "    runs-on: ubuntu-24.04\n    steps:\n"
+                        "      - run: echo extra\n", encoding="utf-8")
+        configuration = self.root / "workflow-contract.json"
+        original = configuration.read_text(encoding="utf-8")
+        try:
+            with self.assertRaisesRegex(ValueError, "unexpected workflow files"):
+                workflow_contract.validate(self.root)
+            value = json.loads(original)
+            declared = list(value.get("additional_workflows", []))
+            value["additional_workflows"] = declared + ["extra.yml"]
+            configuration.write_text(json.dumps(value), encoding="utf-8")
+            self.assertEqual(workflow_contract.validate(self.root)["status"], "passed")
+            # A declared workflow must exist and declare jobs.
+            path.write_text("name: Extra\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must declare jobs"):
+                workflow_contract.validate(self.root)
+            # It must not shadow a required workflow.
+            value["additional_workflows"] = ["ci.yml"]
+            configuration.write_text(json.dumps(value), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must not shadow"):
+                workflow_contract.validate(self.root)
+        finally:
+            configuration.write_text(original, encoding="utf-8")
+            path.unlink(missing_ok=True)
 
     def test_duplicate_yaml_and_configuration_keys_are_rejected(self):
         path = self.root / ".github/workflows/ci.yml"
@@ -275,7 +304,7 @@ class WorkflowTests(unittest.TestCase):
                 path.write_text(original, encoding="utf-8")
         self.assertEqual(workflow_contract.validate(self.root)["status"], "passed")
         path.unlink()
-        with self.assertRaisesRegex(ValueError, "exactly"):
+        with self.assertRaisesRegex(ValueError, "are required"):
             workflow_contract.validate(self.root)
 
 

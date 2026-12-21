@@ -1,6 +1,7 @@
 import copy
 import importlib.util
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -14,6 +15,14 @@ spec = importlib.util.spec_from_file_location("host_runner", ROOT / "scripts/tes
 runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 CONTRACT = json.loads((ROOT / "tests/host/contract.json").read_text(encoding="utf-8"))
+
+
+def sample(pattern):
+    """Return a Text value that satisfies a `matches` assertion."""
+    for candidate in ("0" * 32, "0" * 36, "0" * 64, "0", "abc-123", ""):
+        if re.fullmatch(pattern, candidate):
+            return candidate
+    raise AssertionError(f"fixture cannot fabricate a value for {pattern!r}")
 
 
 def valid_status(compiled=False):
@@ -34,6 +43,8 @@ def valid_status(compiled=False):
             key = int(tokens[-1]) if isinstance(destination, list) else tokens[-1]
             if "equals" in assertion:
                 destination[key] = copy.deepcopy(assertion["equals"])
+            if "matches" in assertion:
+                destination[key] = sample(assertion["matches"])
             if "length" in assertion:
                 destination[key] = [{} for _ in range(assertion["length"])]
             if "each" in assertion:
@@ -157,30 +168,35 @@ class ContractTests(unittest.TestCase):
             status["rejectedNul"][index]["stdout"] = ""
             with self.assertRaises(ValueError):
                 runner.validate_status(status, CONTRACT, False)
-        for path in ("missing", "unsupported", "launch"):
+        # These results must not carry an invented exit code at all.
+        for path in ("missing", "launch"):
             status = valid_status()
             status[path]["exitCode"] = 0
             with self.assertRaises(ValueError):
                 runner.validate_status(status, CONTRACT, False)
 
-    def test_malformed_boolean_protocol_results_require_error_and_retained_status(self):
-        for index in range(2):
-            for key in ("ok", "stdout", "stderr", "exitCode", "error"):
-                status = valid_status()
-                del status["protocolTypes"][index][key]
-                with self.subTest(index=index, key=key), self.assertRaises(ValueError):
-                    runner.validate_status(status, CONTRACT, False)
+    def test_malformed_protocol_results_require_exact_types(self):
+        # A protocol-1 result is strictly typed: a Boolean, a Real or Null cannot
+        # stand in for the Integer status, the Text streams or the object value.
+        for key, value in (("exitCode", 0.0), ("exitCode", None), ("exitCode", True),
+                           ("stderr", None), ("stdout", None), ("value", None)):
             status = valid_status()
-            status["protocolTypes"][index]["value"] = {"protocol": True}
-            with self.assertRaises(ValueError):
+            status["cases"][0][key] = value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                runner.validate_status(status, CONTRACT, False)
+        for value in ({"count": True}, {"count": 1}, [1], "1"):
+            status = valid_status()
+            status["cases"][0]["value"] = value
+            with self.subTest(value=value), self.assertRaises(ValueError):
                 runner.validate_status(status, CONTRACT, False)
 
-    def test_malformed_null_and_scalar_payloads_cannot_be_success_shaped(self):
-        for path in ("/protocolNull", *(f"/protocolScalars/{index}" for index in range(5))):
-            status = valid_status()
-            runner._pointer(status, path)["ok"] = True
-            with self.subTest(path=path), self.assertRaises(ValueError):
-                runner.validate_status(status, CONTRACT, False)
+    def test_null_and_scalar_payloads_cannot_be_success_shaped(self):
+        for path in ("/missing", "/launch", "/missingFile", "/missingArguments"):
+            for payload in (None, True, "ok", 1, []):
+                status = valid_status()
+                status[path[1:]] = payload
+                with self.subTest(path=path, payload=payload), self.assertRaises(ValueError):
+                    runner.validate_status(status, CONTRACT, False)
 
     def test_execution_successes_preserve_streams_without_feature_value(self):
         status = valid_status()

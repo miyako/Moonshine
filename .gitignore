@@ -16,3 +16,6 @@ component/*/Resources/bin/
 .initialize-*/
 models/
 third_party/sherpa-onnx/
+tests/.cli-test path*/
+tooling/*/Project/DerivedData/
+tooling/*/Project/Sources/catalog.4DCatalog

@@ -1,5 +1,6 @@
 """Release refs use real local Git tags; no workflows or releases are invoked."""
 import os
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -121,8 +122,13 @@ class ReleaseRefTests(unittest.TestCase):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         release = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
         bump = (ROOT / ".github/workflows/bump-version.yml").read_text(encoding="utf-8")
+        # The canonical four plus any workflow declared by workflow-contract.json
+        # (this destination adds cli.yml to publish the standalone CLI assets).
+        declared = json.loads((ROOT / "workflow-contract.json").read_text(encoding="utf-8"))
+        expected = ["build.yml", "bump-version.yml", "ci.yml", "windows-signing.yml"]
+        expected += [name for name in declared.get("additional_workflows", []) if name not in expected]
         self.assertEqual(sorted(path.name for path in (ROOT / ".github/workflows").iterdir()),
-                         ["build.yml", "bump-version.yml", "ci.yml", "windows-signing.yml"])
+                         sorted(expected))
         self.assertTrue(ci.startswith("name: CI\n"))
         self.assertTrue(release.startswith("name: Build\n"))
         self.assertTrue(bump.startswith("name: Bump version\n"))

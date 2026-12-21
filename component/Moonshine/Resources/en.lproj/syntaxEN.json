@@ -1,0 +1,470 @@
+{
+	"_method_": {},
+	"cs.Moonshine": {
+		"Transcriber": {
+			"new()": {
+				"Syntax": "**.new**( *options* : Object )",
+				"Params": [
+					[
+						"options",
+						"Object",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		},
+		"_CLI": {
+			"new()": {
+				"Syntax": "**.new**( *executableName* : Text; *target* : Text )",
+				"Params": [
+					[
+						"executableName",
+						"Text",
+						"->"
+					],
+					[
+						"target",
+						"Text",
+						"->"
+					]
+				],
+				"Summary": ""
+			}
+		}
+	},
+	"Transcriber": {
+		"IsRunning()": {
+			"Syntax": "**.IsRunning**()->running : Boolean",
+			"Params": [
+				[
+					"running",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetTranscript()": {
+			"Syntax": "**.GetTranscript**()->transcripts : Collection",
+			"Params": [
+				[
+					"transcripts",
+					"Collection",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"WaitForFile()": {
+			"Syntax": "**.WaitForFile**( *timeoutMS* : Integer )->ok : Boolean",
+			"Params": [
+				[
+					"timeoutMS",
+					"Integer",
+					"->"
+				],
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"TranscribeFile()": {
+			"Syntax": "**.TranscribeFile**( *path* : Text; *options* : Object )->requestID : Text",
+			"Params": [
+				[
+					"path",
+					"Text",
+					"->"
+				],
+				[
+					"options",
+					"Object",
+					"->"
+				],
+				[
+					"requestID",
+					"Text",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"Start()": {
+			"Syntax": "**.Start**( *options* : Object )->ok : Boolean",
+			"Params": [
+				[
+					"options",
+					"Object",
+					"->"
+				],
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetLastError()": {
+			"Syntax": "**.GetLastError**()->error : Object",
+			"Params": [
+				[
+					"error",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"terminate()": {
+			"Syntax": "**.terminate**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetStats()": {
+			"Syntax": "**.GetStats**()->stats : Object",
+			"Params": [
+				[
+					"stats",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetVersion()": {
+			"Syntax": "**.GetVersion**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"Dispose()": {
+			"Syntax": "**.Dispose**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetState()": {
+			"Syntax": "**.GetState**()->state : Object",
+			"Params": [
+				[
+					"state",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"Pause()": {
+			"Syntax": "**.Pause**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetModelInfo()": {
+			"Syntax": "**.GetModelInfo**( *path* : Text )->result : Object",
+			"Params": [
+				[
+					"path",
+					"Text",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"Resume()": {
+			"Syntax": "**.Resume**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"GetDevices()": {
+			"Syntax": "**.GetDevices**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"CheckModel()": {
+			"Syntax": "**.CheckModel**( *path* : Text )->result : Object",
+			"Params": [
+				[
+					"path",
+					"Text",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"Stop()": {
+			"Syntax": "**.Stop**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"Flush()": {
+			"Syntax": "**.Flush**()->ok : Boolean",
+			"Params": [
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"onStopped": {
+			"Syntax": "onStopped : Variant"
+		},
+		"onStats": {
+			"Syntax": "onStats : Variant"
+		},
+		"onSpeechStart": {
+			"Syntax": "onSpeechStart : Variant"
+		},
+		"onTranscript": {
+			"Syntax": "onTranscript : Variant"
+		},
+		"onWarning": {
+			"Syntax": "onWarning : Variant"
+		},
+		"onSpeechEnd": {
+			"Syntax": "onSpeechEnd : Variant"
+		},
+		"onReady": {
+			"Syntax": "onReady : Variant"
+		},
+		"onError": {
+			"Syntax": "onError : Variant"
+		},
+		"onStatusChange": {
+			"Syntax": "onStatusChange : Variant"
+		},
+		"onFileDone": {
+			"Syntax": "onFileDone : Variant"
+		}
+	},
+	"_CLI": {
+		"execute()": {
+			"Syntax": "**.execute**( *arguments* : Collection )->result : Object",
+			"Params": [
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"resolve()": {
+			"Syntax": "**.resolve**()->result : Object",
+			"Params": [
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"get compiled()": {
+			"Syntax": "**.get compiled**()->compiled : Boolean",
+			"Params": [
+				[
+					"compiled",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"target": {
+			"Syntax": "target : Text"
+		},
+		"executableName": {
+			"Syntax": "executableName : Text"
+		}
+	},
+	"_Process": {
+		"terminate()": {
+			"Syntax": "**.terminate**( *worker* : 4D.SystemWorker; *timeoutMS* : Integer )->ok : Boolean",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"timeoutMS",
+					"Integer",
+					"->"
+				],
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"execute()": {
+			"Syntax": "**.execute**( *file* : 4D.File; *arguments* : Collection )->result : Object",
+			"Params": [
+				[
+					"file",
+					"4D.File",
+					"->"
+				],
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"command()": {
+			"Syntax": "**.command**( *file* : 4D.File; *arguments* : Collection )->result : Object",
+			"Params": [
+				[
+					"file",
+					"4D.File",
+					"->"
+				],
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"postMessage()": {
+			"Syntax": "**.postMessage**( *worker* : 4D.SystemWorker; *message* : Text )->ok : Boolean",
+			"Params": [
+				[
+					"worker",
+					"4D.SystemWorker",
+					"->"
+				],
+				[
+					"message",
+					"Text",
+					"->"
+				],
+				[
+					"ok",
+					"Boolean",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"start()": {
+			"Syntax": "**.start**( *file* : 4D.File; *arguments* : Collection; *options* : Object )->result : Object",
+			"Params": [
+				[
+					"file",
+					"4D.File",
+					"->"
+				],
+				[
+					"arguments",
+					"Collection",
+					"->"
+				],
+				[
+					"options",
+					"Object",
+					"->"
+				],
+				[
+					"result",
+					"Object",
+					"<-"
+				]
+			],
+			"Summary": ""
+		},
+		"quote()": {
+			"Syntax": "**.quote**( *argument* : Text )->quoted : Text",
+			"Params": [
+				[
+					"argument",
+					"Text",
+					"->"
+				],
+				[
+					"quoted",
+					"Text",
+					"<-"
+				]
+			],
+			"Summary": ""
+		}
+	}
+}

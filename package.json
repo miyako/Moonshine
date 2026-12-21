@@ -1,8 +1,8 @@
 {
-  "name": "4d-component-template",
-  "version": "0.1.0",
+  "name": "Moonshine",
+  "version": "1.0.0",
   "private": true,
-  "description": "Deterministic UTF-8 greeting example",
+  "description": "Offline Moonshine v2 speech-to-text: transcribe audio files and live microphone input to text through a line-delimited JSON session protocol",
   "license": "MIT",
   "tool": {
     "platform": "macos",

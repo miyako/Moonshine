@@ -129,7 +129,15 @@ def plan(root, version, repository=None):
         r'(?:\s*:\s*[^=\r\n]+|\s+string)?\s*=\s*")(?P<version>[^"\r\n]*)"')
     component = Path("component") / config["repository"]
     feature = config.get("feature_class", "Greeting")
-    source = {"go": "cli/main.go", "rust": "cli/src/main.rs", "cpp": "cli/main.cpp"}[config["language"]]
+    candidates = {
+        "go": ("cli/main.go",),
+        "rust": ("cli/src/main.rs",),
+        # An adopted C++ CLI may keep its entry point and version header below src/.
+        "cpp": ("cli/main.cpp", "cli/src/main.cpp"),
+    }[config["language"]]
+    source = next((path for path in candidates if (root / path).is_file()), None)
+    if source is None:
+        raise ValueError("missing supported CLI version surface: " + ", ".join(candidates))
     source_text = read(source)
     placeholders = {"go": ("%s",), "rust": ("{}",), "cpp": (")",)}[config["language"]]
     count = literal(source, protocol, placeholders=placeholders)
@@ -143,7 +151,13 @@ def plan(root, version, repository=None):
         if updates[source] == source_text:
             updates.pop(source)
         count += 1
-    if not count and not (config["language"] == "rust" and 'env!("CARGO_PKG_VERSION")' in source_text):
+    # A destination may pin the CLI version in a configured literal surface
+    # (for example a generated version header) instead of the entry point.
+    configured_cli_surface = any(
+        str(surface.get("path", "")).startswith("cli/")
+        for surface in workflow_configuration(root)["version_surfaces"])
+    if (not count and not configured_cli_surface
+            and not (config["language"] == "rust" and 'env!("CARGO_PKG_VERSION")' in source_text)):
         raise ValueError(f"missing supported CLI version surface: {source}")
 
     if config["language"] == "rust":
@@ -165,8 +179,9 @@ def plan(root, version, repository=None):
             save(relative, before, before[:block.start()] + changed + before[block.end():])
     elif config["language"] == "cpp":
         cmake = "cli/CMakeLists.txt"
-        literal(cmake, r'(?i:\bproject\(\s*' + re.escape(config["cli"])
-                + r'\s+VERSION\s+)(?P<version>[^\s)]+)')
+        # A CMake project name is not required to equal the CLI basename.
+        literal(cmake, r'(?i:\bproject\(\s*[A-Za-z0-9_.\-]+\s+VERSION\s+)'
+                r'(?P<version>[^\s)]+)')
         # Combine independent CMake surfaces in memory if both are present.
         before = read(cmake)
         pattern = (r'(?i:\bset\(\s*(?:COMPONENT_VERSION|CLI_VERSION)\s+")'
@@ -216,6 +231,18 @@ def plan(root, version, repository=None):
             return value
         raise ValueError("missing protocol/version fields in version contract")
 
+    def is_version_payload(value):
+        """True when a contract value is a protocol-1 version response."""
+        if isinstance(value, dict):
+            return (type(value.get("protocol")) is int and value["protocol"] == 1
+                    and "version" in value)
+        if isinstance(value, str):
+            try:
+                return is_version_payload(parse_json(value))
+            except json.JSONDecodeError:
+                return False
+        return False
+
     for relative in ("tests/host/contract.json", "tests/cli-contract.json"):
         before = read(relative)
         contract = parse_json(before)
@@ -237,8 +264,14 @@ def plan(root, version, repository=None):
                                 raise ValueError("inconsistent host version assertion")
                             assertion["equals"] = version
                         elif path == "/renamedExecutable":
-                            assertion["equals"] = dict(value, stdout=payload(value["stdout"]))
-                        else:
+                            # The renamed-executable probe may run any command;
+                            # only a version response carries the version.
+                            assertion["equals"] = (
+                                dict(value, stdout=payload(value["stdout"]))
+                                if is_version_payload(value.get("stdout")) else value)
+                        elif is_version_payload(value):
+                            assertion["equals"] = payload(value)
+                        elif path.startswith("/version/"):
                             assertion["equals"] = payload(value)
                         seen += 1
             # Exact feature cases whose output is the CLI's version response
@@ -259,9 +292,18 @@ def plan(root, version, repository=None):
                 seen += 1
         else:
             for case in contract["cases"]:
-                if case.get("args") == ["--version"]:
-                    case["stdout"] = payload(case["stdout"], placeholder=True)
-                    seen += 1
+                if case.get("args") != ["--version"]:
+                    continue
+                stdout = case.get("stdout")
+                if isinstance(stdout, str) and not is_version_payload(stdout):
+                    # A human-readable version block carries the version token
+                    # itself; bind that token instead of a protocol envelope.
+                    if old not in stdout:
+                        raise ValueError(f"missing version literal in {relative}")
+                    case["stdout"] = stdout.replace(old, version)
+                else:
+                    case["stdout"] = payload(stdout, placeholder=True)
+                seen += 1
         if not seen:
             raise ValueError(f"missing exact version contract assertions: {relative}")
         if contract != parse_json(before):

@@ -1,0 +1,530 @@
+name: CLI
+
+# Builds, verifies, signs and (optionally) publishes the released executables:
+#
+#   moonshine-cli-macos-universal.zip   arm64 + x86_64, static linkage
+#   moonshine-cli-windows-x64.zip       static CRT
+#   moonshine-cli-windows-arm64.zip     static CRT
+#
+# Manual dispatch only. `publish` requires the default branch plus the Apple and
+# central Windows signing credentials; an unpublished run builds and verifies
+# unsigned assets without creating a tag or release.
+#
+# This workflow is a deliberate, documented deviation from the component
+# template's three release entry points: the reusable component CI builds a
+# small starter CLI inside a 600 s budget and has no Windows ARM64 target, so it
+# cannot build sherpa-onnx from source. Component publication stays on Build /
+# Bump version / CI; the CLI assets are released here because the component
+# bundles the *released* executables in Resources/bin.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Sign and publish the three CLI assets as cli-v<version>'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Resolve CLI version and signing policy
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.policy.outputs.publish }}
+      apple_signing: ${{ steps.policy.outputs.apple_signing }}
+    steps:
+      - name: Require the default branch for a publication
+        if: inputs.publish
+        env:
+          REF: ${{ github.ref }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+            echo "publish requires the default branch ($DEFAULT_BRANCH), got $REF" >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read the CLI version from its single source of truth
+        id: version
+        run: |
+          version=$(python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          text = Path("cli/include/moonshine/version.hpp").read_text(encoding="utf-8")
+          match = re.search(r'MOONSHINE_VERSION\s+"([0-9]+\.[0-9]+\.[0-9]+)"', text)
+          if match is None:
+              raise SystemExit("MOONSHINE_VERSION is missing from cli/include/moonshine/version.hpp")
+          print(match.group(1))
+          PY
+          )
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "CLI version: $version"
+      - name: Resolve signing availability without reading secret values
+        id: policy
+        env:
+          PUBLISH: ${{ inputs.publish }}
+          APPLE_CERT: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE != '' }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD != '' }}
+          KEYCHAIN: ${{ secrets.KEYCHAIN_PASSWORD != '' }}
+          NOTARY_ID: ${{ secrets.NOTARYTOOL_APPLE_ID != '' }}
+          NOTARY_TEAM: ${{ secrets.NOTARYTOOL_TEAM_ID != '' }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARYTOOL_PASSWORD != '' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+
+          names = ("APPLE_CERT", "APPLE_CERT_PASSWORD", "KEYCHAIN", "NOTARY_ID",
+                   "NOTARY_TEAM", "NOTARY_PASSWORD")
+          apple = all(os.environ.get(name) == "true" for name in names)
+          publish = os.environ.get("PUBLISH") == "true"
+          # A publication must be signed on both platforms; refuse to publish
+          # instead of shipping unsigned assets under a release name.
+          if publish and not apple:
+              missing = [name for name in names if os.environ.get(name) != "true"]
+              raise SystemExit(
+                  "publish requires the six Apple signing secrets; missing: "
+                  + ", ".join(missing))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"publish={'true' if publish else 'false'}\n")
+              handle.write(f"apple_signing={'true' if apple else 'false'}\n")
+          print(json.dumps({"publish": publish, "apple_signing": apple}))
+          PY
+
+  macos:
+    name: macOS universal
+    needs: preflight
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build both slices
+        run: |
+          for arch in arm64 x86_64; do
+            cmake -S . -B "build/$arch" \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES="$arch" \
+              -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+            cmake --build "build/$arch" --parallel 4 --target moonshine-cli
+          done
+      - name: Create and verify the universal executable
+        run: |
+          mkdir -p dist
+          lipo -create build/arm64/moonshine-cli build/x86_64/moonshine-cli \
+            -output dist/moonshine-cli
+          chmod 755 dist/moonshine-cli
+          # One architecture per call: the combined form fails on macOS 27.
+          lipo dist/moonshine-cli -verify_arch arm64
+          lipo dist/moonshine-cli -verify_arch x86_64
+          lipo -info dist/moonshine-cli
+      - name: Require static linkage (allowlisted system libraries only)
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+
+          output = subprocess.run(["otool", "-L", "dist/moonshine-cli"],
+                                  check=True, capture_output=True, text=True).stdout
+          libraries = [line.split("(")[0].strip()
+                       for line in output.splitlines()[1:] if line.strip()]
+          allowed = ("/usr/lib/", "/System/Library/")
+          rejected = [path for path in libraries if not path.startswith(allowed)]
+          print("\n".join(libraries))
+          if rejected:
+              sys.exit("non-system dynamic dependencies: " + ", ".join(rejected))
+          print("static dependency check passed")
+          PY
+      - name: Run the CLI integration tests on the universal executable
+        env:
+          MOONSHINE_CLI: dist/moonshine-cli
+        run: |
+          python3 scripts/fetch_model.py --model moonshine-v2-tiny-en --output models
+          python3 -m unittest tests.test_moonshine_cli -v
+      - name: Sign and notarize the executable
+        if: needs.preflight.outputs.apple_signing == 'true'
+        env:
+          APPLE_DEVELOPER_ID_CERTIFICATE: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE }}
+          APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          NOTARYTOOL_APPLE_ID: ${{ secrets.NOTARYTOOL_APPLE_ID }}
+          NOTARYTOOL_TEAM_ID: ${{ secrets.NOTARYTOOL_TEAM_ID }}
+          NOTARYTOOL_PASSWORD: ${{ secrets.NOTARYTOOL_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/moonshine-signing.keychain-db"
+          certificate="$RUNNER_TEMP/developer-id.p12"
+          cleanup() {
+            security delete-keychain "$keychain" >/dev/null 2>&1 || true
+            rm -f "$certificate"
+          }
+          trap cleanup EXIT
+          printf '%s' "$APPLE_DEVELOPER_ID_CERTIFICATE" \
+            | base64 --decode > "$certificate"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$keychain"
+          security import "$certificate" -k "$keychain" \
+            -P "$APPLE_DEVELOPER_ID_CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: \
+            -s -k "$KEYCHAIN_PASSWORD" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" \
+            $(security list-keychains -d user | tr -d '"')
+          identity=$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application:.*\)"/\1/p' | head -1)
+          if [ -z "$identity" ]; then
+            echo "no Developer ID Application identity in the imported certificate" >&2
+            exit 1
+          fi
+          codesign --force --timestamp --options runtime \
+            --identifier moonshine-cli --sign "$identity" dist/moonshine-cli
+          codesign --verify --strict --verbose=2 dist/moonshine-cli
+          mkdir -p dist/notarize
+          cp dist/moonshine-cli dist/notarize/
+          ditto -c -k --keepParent dist/notarize/moonshine-cli \
+            dist/moonshine-cli-notarize.zip
+          xcrun notarytool submit dist/moonshine-cli-notarize.zip \
+            --apple-id "$NOTARYTOOL_APPLE_ID" \
+            --team-id "$NOTARYTOOL_TEAM_ID" \
+            --password "$NOTARYTOOL_PASSWORD" \
+            --wait --output-format json > dist/notarization.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path("dist/notarization.json").read_text(encoding="utf-8"))
+          if report.get("status") != "Accepted":
+              raise SystemExit("notarization was not accepted: " + json.dumps(report))
+          print("notarization accepted:", report.get("id"))
+          PY
+          rm -rf dist/notarize dist/moonshine-cli-notarize.zip
+      - name: Package the macOS asset
+        run: |
+          cd dist
+          # Deterministic archive: fixed timestamp, no extended attributes.
+          TZ=UTC touch -t 202001010000 moonshine-cli
+          zip -X -9 moonshine-cli-macos-universal.zip moonshine-cli
+          shasum -a 256 moonshine-cli-macos-universal.zip \
+            > moonshine-cli-macos-universal.zip.sha256
+          cat moonshine-cli-macos-universal.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-macos-universal
+          path: |
+            dist/moonshine-cli-macos-universal.zip
+            dist/moonshine-cli-macos-universal.zip.sha256
+            dist/notarization.json
+          if-no-files-found: error
+          retention-days: 7
+
+  windows_build:
+    name: Windows ${{ matrix.target }} (unsigned)
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            runner: windows-2022
+            architecture: x64
+          - target: windows-arm64
+            runner: windows-11-arm
+            architecture: ARM64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build ${{ matrix.target }}
+        run: >-
+          cmake -S . -B build/${{ matrix.target }}
+          -DCMAKE_BUILD_TYPE=Release -A ${{ matrix.architecture }}
+          && cmake --build build/${{ matrix.target }} --config Release --parallel 4
+          --target moonshine-cli
+      - name: Locate the executable
+        shell: pwsh
+        run: |
+          $candidates = @(
+            "build/${{ matrix.target }}/Release/moonshine-cli.exe",
+            "build/${{ matrix.target }}/moonshine-cli.exe"
+          )
+          $found = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $found) { throw "CMake did not produce moonshine-cli.exe" }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item $found dist/moonshine-cli.exe
+      - name: Require static linkage (no VC++ redistributable, system DLLs only)
+        shell: pwsh
+        run: |
+          $dumpbin = (Get-ChildItem "${env:VCToolsInstallDir}bin" -Recurse -Filter dumpbin.exe |
+            Select-Object -First 1).FullName
+          if (-not $dumpbin) { throw "dumpbin.exe not found" }
+          $output = & $dumpbin /DEPENDENTS dist/moonshine-cli.exe
+          $dlls = $output | Select-String -Pattern '^\s+([\w.-]+\.dll)$' -AllMatches |
+            ForEach-Object { $_.Matches[0].Groups[1].Value }
+          $dlls | ForEach-Object { Write-Host "dependency: $_" }
+          $forbidden = @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll',
+            'ucrtbase.dll', 'concrt140.dll')
+          $bad = $dlls | Where-Object { $forbidden -contains $_.ToLower() }
+          if ($bad) { throw "dynamic C runtime dependencies: $($bad -join ', ')" }
+          foreach ($dll in $dlls) {
+            if (-not (Test-Path (Join-Path $env:SystemRoot "System32/$dll"))) {
+              throw "non-system dependency: $dll"
+            }
+          }
+          Write-Host "static dependency check passed"
+      - name: Run the CLI integration tests
+        env:
+          MOONSHINE_CLI: dist/moonshine-cli.exe
+        run: |
+          python scripts/fetch_model.py --model moonshine-v2-tiny-en --output models
+          python -m unittest tests.test_moonshine_cli -v
+      - name: Upload the raw unsigned executable for central signing
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
+          path: dist/moonshine-cli.exe
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/moonshine-cli.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # The central signer accepts one unsigned artifact per call and reusable
+  # workflows cannot run steps, so the unsigned artifact IDs are resolved from
+  # this run before the two signing jobs start.
+  signing_inputs:
+    name: Resolve unsigned Windows artifacts
+    needs: [preflight, windows_build]
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    outputs:
+      x64_id: ${{ steps.resolve.outputs.x64_id }}
+      x64_digest: ${{ steps.resolve.outputs.x64_digest }}
+      arm64_id: ${{ steps.resolve.outputs.arm64_id }}
+      arm64_digest: ${{ steps.resolve.outputs.arm64_digest }}
+    steps:
+      - name: Find both unsigned artifacts of this run
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.request
+
+          run_id = os.environ["GITHUB_RUN_ID"]
+          attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+          url = (f'{os.environ["GITHUB_API_URL"]}/repos/'
+                 f'{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run_id}/artifacts')
+          request = urllib.request.Request(
+              url, headers={"Accept": "application/vnd.github+json",
+                            "Authorization": f'Bearer {os.environ["GH_TOKEN"]}'})
+          with urllib.request.urlopen(request, timeout=60) as response:
+              artifacts = json.load(response)["artifacts"]
+
+          wanted = {target: f"windows-unsigned-{run_id}-{attempt}-{target}"
+                    for target in ("x64", "arm64")}
+          resolved = {}
+          for artifact in artifacts:
+              for target, name in wanted.items():
+                  if artifact.get("name") == name:
+                      resolved[target] = (artifact.get("id"), artifact.get("digest"))
+          missing = [name for target, name in wanted.items() if target not in resolved]
+          if missing:
+              raise SystemExit("unsigned artifacts not found: " + ", ".join(missing))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              for target, (artifact_id, digest) in resolved.items():
+                  if not re.fullmatch(r"[1-9][0-9]*", str(artifact_id)):
+                      raise SystemExit(f"invalid artifact id for {target}")
+                  if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest or ""):
+                      raise SystemExit(f"invalid artifact digest for {target}")
+                  handle.write(f"{target}_id={artifact_id}\n")
+                  handle.write(f"{target}_digest={digest}\n")
+                  print(target, artifact_id, digest)
+          PY
+
+  windows_sign_x64:
+    name: Sign windows-x64
+    needs: signing_inputs
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
+    with:
+      unsigned-artifact-id: ${{ needs.signing_inputs.outputs.x64_id }}
+      unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.x64_digest }}
+
+  windows_sign_arm64:
+    name: Sign windows-arm64
+    needs: signing_inputs
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
+    with:
+      unsigned-artifact-id: ${{ needs.signing_inputs.outputs.arm64_id }}
+      unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.arm64_digest }}
+
+  package_windows:
+    name: Package ${{ matrix.target }}
+    needs: [preflight, windows_sign_x64, windows_sign_arm64]
+    if: needs.preflight.outputs.publish == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-x64
+            signed_id: ${{ needs.windows_sign_x64.outputs.signed-artifact-id }}
+          - target: windows-arm64
+            signed_id: ${{ needs.windows_sign_arm64.outputs.signed-artifact-id }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ matrix.signed_id }}
+          path: signed
+          merge-multiple: true
+      - name: Verify central evidence and package the signed executable
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          root = Path("signed")
+          expected = {"evidence.json", "original/moonshine-cli.exe",
+                      "signed/moonshine-cli.exe"}
+          actual = {path.relative_to(root).as_posix()
+                    for path in root.rglob("*") if path.is_file()}
+          if actual != expected:
+              sys.exit(f"unexpected signed artifact layout: {sorted(actual)}")
+          evidence = json.loads((root / "evidence.json").read_text(encoding="utf-8"))
+          files = evidence.get("files")
+          if evidence.get("schema_version") != 1 or not isinstance(files, list) \
+                  or len(files) != 1 or files[0].get("path") != "moonshine-cli.exe":
+              sys.exit("evidence does not describe the expected executable")
+          item = files[0]
+          signed = (root / "signed/moonshine-cli.exe").read_bytes()
+          original = (root / "original/moonshine-cli.exe").read_bytes()
+          signature = item.get("signature") or {}
+          if (hashlib.sha256(signed).hexdigest() != item.get("signed_sha256")
+                  or hashlib.sha256(original).hexdigest() != item.get("original_sha256")
+                  or signature.get("valid") is not True
+                  or signature.get("timestamped") is not True):
+              sys.exit("central signature evidence does not verify")
+          target = os.environ["TARGET"]
+          archive = Path("dist") / f"moonshine-cli-{target}.zip"
+          archive.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+              info = zipfile.ZipInfo("moonshine-cli.exe", (2020, 1, 1, 0, 0, 0))
+              info.external_attr = 0o755 << 16
+              bundle.writestr(info, signed)
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          (Path("dist") / f"moonshine-cli-{target}.zip.sha256").write_text(
+              f"{digest}  moonshine-cli-{target}.zip\n", encoding="utf-8")
+          print(target, digest)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-${{ matrix.target }}-signed
+          path: |
+            dist/moonshine-cli-${{ matrix.target }}.zip
+            dist/moonshine-cli-${{ matrix.target }}.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish cli-v${{ needs.preflight.outputs.version }}
+    needs: [preflight, macos, package_windows]
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Collect exactly the three signed assets
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import re
+          import sys
+          from pathlib import Path
+
+          expected = {
+              "moonshine-cli-macos-universal.zip",
+              "moonshine-cli-windows-x64.zip",
+              "moonshine-cli-windows-arm64.zip",
+          }
+          root = Path("dist")
+          release = root / "release"
+          release.mkdir(parents=True, exist_ok=True)
+          lines = []
+          for name in sorted(expected):
+              candidates = [path for path in root.rglob(name)
+                            if "release" not in path.parts]
+              if len(candidates) != 1:
+                  sys.exit(f"expected exactly one {name}, found {len(candidates)}")
+              path = candidates[0]
+              sidecars = [item for item in root.rglob(name + ".sha256")
+                          if "release" not in item.parts]
+              if len(sidecars) != 1:
+                  sys.exit(f"missing digest sidecar for {name}")
+              recorded = sidecars[0].read_text(encoding="utf-8").split()[0].lower()
+              actual = hashlib.sha256(path.read_bytes()).hexdigest()
+              if not re.fullmatch(r"[0-9a-f]{64}", recorded) or recorded != actual:
+                  sys.exit(f"digest mismatch for {name}")
+              (release / name).write_bytes(path.read_bytes())
+              lines.append(f"{actual}  {name}")
+              print(name, actual)
+          (release / "SHA256SUMS").write_text("\n".join(lines) + "\n",
+                                              encoding="utf-8")
+          PY
+      - name: Create the CLI release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          tag="cli-v$VERSION"
+          gh release create "$tag" \
+            --title "moonshine-cli $VERSION" \
+            --notes "Static, signed executables for Moonshine v2 speech to text." \
+            --verify-tag \
+            dist/release/moonshine-cli-macos-universal.zip \
+            dist/release/moonshine-cli-windows-x64.zip \
+            dist/release/moonshine-cli-windows-arm64.zip \
+            dist/release/SHA256SUMS

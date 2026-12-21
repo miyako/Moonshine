@@ -74,7 +74,10 @@ def unique(pairs):
 def configuration(root):
     value = json.loads(regular(root, "workflow-contract.json").read_text(),
                        object_pairs_hook=unique)
-    require(isinstance(value, dict) and set(value) == {"schema", "profile", "version_surfaces"},
+    require(isinstance(value, dict)
+            and set(value) <= {"schema", "profile", "version_surfaces",
+                               "additional_workflows"}
+            and {"schema", "profile", "version_surfaces"} <= set(value),
             "unsupported configuration fields")
     require(type(value["schema"]) is int and value["schema"] == 1
             and value["profile"] == "cli-universal-v1", "unsupported workflow profile")
@@ -107,6 +110,18 @@ def configuration(root):
             identity = (path, kind, surface["prefix"], surface["suffix"])
         require(identity not in identities, "duplicate version surface")
         identities.add(identity)
+    additional = value.get("additional_workflows", [])
+    require(isinstance(additional, list), "additional_workflows must be an array")
+    canonical = {"ci.yml", "bump-version.yml", "build.yml", "windows-signing.yml"}
+    seen = set()
+    for name in additional:
+        require(isinstance(name, str) and name.endswith(".yml") and len(name) > 4
+                and re.fullmatch(r"[a-z0-9][a-z0-9-]*\.yml", name) is not None,
+                "additional workflows must be lowercase *.yml names")
+        require(name not in canonical, "additional workflows must not shadow a required workflow")
+        require(name not in seen, "duplicate additional workflow")
+        seen.add(name)
+    value["additional_workflows"] = additional
     return value
 
 
@@ -268,9 +283,23 @@ def validate(root=ROOT):
     configuration(root)
     folder = root / ".github/workflows"
     require(folder.is_dir() and not folder.is_symlink(), "missing workflow directory")
-    require({p.name for p in folder.iterdir()} == {
-        "ci.yml", "bump-version.yml", "build.yml", "windows-signing.yml"},
-        "exactly ci.yml, bump-version.yml, build.yml and windows-signing.yml are required")
+    configuration_document = configuration(root)
+    required = {"ci.yml", "bump-version.yml", "build.yml", "windows-signing.yml"}
+    declared = set(configuration_document["additional_workflows"])
+    observed = {p.name for p in folder.iterdir()}
+    require(required <= observed,
+            "ci.yml, bump-version.yml, build.yml and windows-signing.yml are required")
+    # An explicitly declared extra workflow is permitted (this repository
+    # releases the standalone CLI assets separately from the component), and
+    # every declared file must exist and parse.
+    require(observed <= required | declared,
+            "unexpected workflow files: " + ", ".join(sorted(observed - required - declared)))
+    require(declared <= observed,
+            "declared workflows are missing: " + ", ".join(sorted(declared - observed)))
+    for name in sorted(declared):
+        document = yaml_document(regular(root, ".github/workflows/" + name))
+        require(isinstance(document, dict) and isinstance(document.get("jobs"), dict)
+                and document["jobs"], name + " must declare jobs")
     documents = {name: yaml_document(regular(root, ".github/workflows/" + name + ".yml"))
                  for name in ("ci", "bump-version", "build")}
     ci, bump, build = documents["ci"], documents["bump-version"], documents["build"]
@@ -644,13 +673,19 @@ def adoption_readiness(root, repository):
     expected = {(".github/workflows/" + file + ".yml", name, "active")
                 for file, name in (("build", "Build"), ("bump-version", "Bump version"), ("ci", "CI"),
                                    ("windows-signing", CANARY_NAME))}
+    declared = {".github/workflows/" + name
+                for name in configuration(root)["additional_workflows"]}
     require(isinstance(workflows, list) and all(isinstance(item, dict)
             and all(isinstance(item.get(key), str) for key in ("name", "path", "state"))
             for item in workflows),
             "invalid workflow metadata")
-    workflow_ready = len(workflows) == len(expected) and {
-        (item.get("path"), item.get("name"), item.get("state")) for item in workflows
-    } == expected
+    observed = {(item.get("path"), item.get("name"), item.get("state"))
+                for item in workflows}
+    workflow_ready = (
+        len(workflows) == len(expected) + len(declared)
+        and expected <= observed
+        and all(path in expected or path in declared for path, _, _ in observed)
+        and all(state == "active" for _, _, state in observed))
     secrets = github_metadata(root, [
         "secret", "list", "--repo", repository, "--app", "actions", "--json", "name,updatedAt"])
     require(isinstance(secrets, list) and all(isinstance(item, dict)
@@ -665,7 +700,7 @@ def adoption_readiness(root, repository):
             and all(isinstance(item.get(key), str) for key in ("path", "sha", "type"))
             for item in deployed), "invalid default-branch workflow metadata")
     expected_files = set()
-    for relative, _, _ in expected:
+    for relative, _, _ in expected | {(path, "", "") for path in declared}:
         content = regular(root, relative).read_bytes()
         blob = hashlib.sha1(b"blob " + str(len(content)).encode("ascii") + b"\0" + content).hexdigest()
         expected_files.add((relative, blob, "file"))

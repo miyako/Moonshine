@@ -177,7 +177,9 @@ def _host_path_prefix(label, windows=None):
     return label + " 日本語 ' \" quote"
 
 
-def test_4d(root, tool4d, component=None):
+def test_4d(root, tool4d, component=None, model=None, audio=None):
+    model = model or os.environ.get("MOONSHINE_MODEL")
+    audio = audio or os.environ.get("MOONSHINE_AUDIO")
     _no_symlinks(root, recursive=False)
     root = Path(root).resolve()
     config = _read_json(root / "template.json")
@@ -220,7 +222,10 @@ def test_4d(root, tool4d, component=None):
         staged_output = host / (_host_path_prefix("host status") + ".json")
         request.write_text(json.dumps({"status": str(staged_output),
                                       "expectCompiled": component is not None,
-                                      "executable": str(executable)}, ensure_ascii=False) + "\n",
+                                      "executable": str(executable),
+                                      "model": str(model.resolve()) if model else "",
+                                      "audio": str(audio.resolve()) if audio else ""},
+                                     ensure_ascii=False) + "\n",
                            encoding="utf-8")
         subprocess.run([str(Path(tool4d).resolve()), str(host / "Project" / "Host.4DProject"),
                         "--skip-onstartup", "--startup-method=Smoke", "--dataless",
@@ -240,9 +245,17 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--tool4d", type=Path, required=True)
     parser.add_argument("--component", type=Path, help="load this unpacked .4dbase instead of the source project")
+    parser.add_argument("--model", type=Path,
+                        default=os.environ.get("MOONSHINE_MODEL"),
+                        help="Moonshine model directory the host fixture transcribes with "
+                             "(default: $MOONSHINE_MODEL)")
+    parser.add_argument("--audio", type=Path,
+                        default=os.environ.get("MOONSHINE_AUDIO"),
+                        help="audio file the host fixture transcribes "
+                             "(default: $MOONSHINE_AUDIO)")
     args = parser.parse_args()
     try:
-        test_4d(args.root, args.tool4d, args.component)
+        test_4d(args.root, args.tool4d, args.component, args.model, args.audio)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"4D host tests failed: {error}", file=sys.stderr)
         return 1
