@@ -300,6 +300,9 @@ jobs:
           $bad = $dlls | Where-Object { $forbidden -contains $_.ToLower() }
           if ($bad) { throw "dynamic C runtime dependencies: $($bad -join ', ')" }
           foreach ($dll in $dlls) {
+            # API sets (api-ms-win-*, ext-ms-win-*) are OS-provided forwarders,
+            # not redistributable DLLs, so they have no System32 file of their own.
+            if ($dll -like 'api-ms-win-*' -or $dll -like 'ext-ms-win-*') { continue }
             if (-not (Test-Path (Join-Path $env:SystemRoot "System32/$dll"))) {
               throw "non-system dependency: $dll"
             }
