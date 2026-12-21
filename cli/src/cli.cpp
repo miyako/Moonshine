@@ -25,6 +25,15 @@
 namespace moonshine {
 namespace {
 
+void PrintDocument(const Json &document, const Config &config);
+int Fail(const Error &error);
+
+int FailWithReport(const Json &report, const Config &config,
+                   const Error &error) {
+    if (!report.is_null()) PrintDocument(report, config);
+    return Fail(error);
+}
+
 Json ErrorJson(const Error &error) {
     Json value = Json::object();
     value["code"] = ErrorCodeName(error.code);
@@ -355,8 +364,7 @@ int RunModels(const Config &config) {
         report["valid"] = false;
         report["errors"] = Json::array();
         report["errors"].push_back(ErrorJson(manifest_check.error()));
-        PrintDocument(report, config);
-        return ExitCodeFor(manifest_check.error().code);
+        return FailWithReport(report, config, manifest_check.error());
     }
     report["valid"] = true;
     auto checksum = registry.VerifyChecksums(manifest.value());
@@ -365,8 +373,7 @@ int RunModels(const Config &config) {
     if (!checksum.ok()) {
         report["errors"].push_back(ErrorJson(checksum.error()));
         report["loadable"] = false;
-        PrintDocument(report, config);
-        return ExitCodeFor(checksum.error().code);
+        return FailWithReport(report, config, checksum.error());
     }
 
     double load_ms = 0.0;
@@ -374,8 +381,7 @@ int RunModels(const Config &config) {
     if (!loaded.ok()) {
         report["loadable"] = false;
         report["errors"].push_back(ErrorJson(loaded.error()));
-        PrintDocument(report, config);
-        return ExitCodeFor(loaded.error().code);
+        return FailWithReport(report, config, loaded.error());
     }
     loaded.value()->Shutdown();
     report["loadable"] = true;
@@ -397,8 +403,7 @@ int RunCheck(const Config &config) {
     if (!manifest.ok()) {
         report["model"] = config.model.empty() ? config.model_id : config.model;
         report["errors"].push_back(ErrorJson(manifest.error()));
-        PrintDocument(report, config);
-        return ExitCodeFor(manifest.error().code);
+        return FailWithReport(report, config, manifest.error());
     }
     const ModelManifest &value = manifest.value();
     report["model"] = value.id;
@@ -410,8 +415,7 @@ int RunCheck(const Config &config) {
     auto manifest_check = registry.ValidateManifest(value);
     if (!manifest_check.ok()) {
         report["errors"].push_back(ErrorJson(manifest_check.error()));
-        PrintDocument(report, config);
-        return ExitCodeFor(manifest_check.error().code);
+        return FailWithReport(report, config, manifest_check.error());
     }
     report["valid"] = true;
 
@@ -419,16 +423,14 @@ int RunCheck(const Config &config) {
     report["verified"] = checksum.ok();
     if (!checksum.ok()) {
         report["errors"].push_back(ErrorJson(checksum.error()));
-        PrintDocument(report, config);
-        return ExitCodeFor(checksum.error().code);
+        return FailWithReport(report, config, checksum.error());
     }
 
     double load_ms = 0.0;
     auto loaded = LoadedRecognizer(config, value, &load_ms);
     if (!loaded.ok()) {
         report["errors"].push_back(ErrorJson(loaded.error()));
-        PrintDocument(report, config);
-        return ExitCodeFor(loaded.error().code);
+        return FailWithReport(report, config, loaded.error());
     }
     loaded.value()->Shutdown();
     report["loadable"] = true;

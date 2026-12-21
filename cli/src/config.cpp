@@ -10,6 +10,7 @@ namespace moonshine {
 namespace {
 
 bool NeedsValue(const std::string &name);
+bool IsBooleanFlag(const std::string &name);
 
 struct Argument {
     std::string name;
@@ -35,6 +36,12 @@ std::vector<Argument> Tokenize(int argc, const char *const *argv, size_t start,
             argument.has_value = true;
         } else {
             argument.name = token.substr(2);
+            if (!NeedsValue(argument.name) && !IsBooleanFlag(argument.name)) {
+                *error = MakeError(ErrorCode::InvalidArguments,
+                                   "unknown option: --" + argument.name +
+                                       "\n" + UsageText());
+                return {};
+            }
             if (NeedsValue(argument.name)) {
                 if (i + 1 >= argc) {
                     *error = MakeError(ErrorCode::InvalidArguments,
@@ -63,6 +70,16 @@ bool NeedsValue(const std::string &name) {
         "partial-interval-ms", "stats-interval-ms", "format",
         "output",       "cache-dir"};
     for (const char *candidate : kWithValue) {
+        if (name == candidate) return true;
+    }
+    return false;
+}
+
+bool IsBooleanFlag(const std::string &name) {
+    static const char *kFlags[] = {"verbose", "json",   "debug",
+                                   "offline", "overwrite", "no-progress",
+                                   "request", "help"};
+    for (const char *candidate : kFlags) {
         if (name == candidate) return true;
     }
     return false;
