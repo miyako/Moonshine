@@ -3,7 +3,8 @@ var $ignored : Integer
 var $parameter; $name; $target; $audio; $model : Text
 var $folderPath : Text
 var $request; $result; $case; $report; $stats; $version : Object
-var $requestID : Text
+var $requestID; $text; $language : Text
+var $isFinal : Boolean
 var $tool : cs.Moonshine.Transcriber
 var $requestFile; $statusFile : 4D.File
 var $renamedExecutable : 4D.File
@@ -26,7 +27,12 @@ End if
 $statusFile.setText("{\"success\":false,\"phase\":\"starting\"}")
 HOST_StatusFile:=$statusFile
 HOST_Phase:="constructor"
-HOST_PreviousHandler:=Method called on error(ek local)
+// No handler is installed in a fresh headless run, and copying that Null into a
+// Text process variable raises -10718 before the real failure is recorded.
+HOST_PreviousHandler:=""
+If (Value type(Method called on error(ek local))=Is text)
+	HOST_PreviousHandler:=Method called on error(ek local)
+End if
 ON ERR CALL("Host_error"; ek local)
 $target:="macOS-universal"
 If (Is Windows)
@@ -36,7 +42,7 @@ $model:=String($request.model)
 $audio:=String($request.audio)
 $tool:=cs.Moonshine.Transcriber.new(New object("target"; $target))
 $report:=New object("success"; True; "finished"; False; "cases"; New collection)
-$report.compiled:=(Is compiled mode)
+$report.compiled:=(Bool($tool.GetState().compiled))
 HOST_Phase:="renamed executable"
 If (Is Windows)
 	$renamedExecutable:=File($request.executable; fk platform path)
@@ -77,7 +83,17 @@ $transcripts:=$tool.GetTranscript()
 HOST_Phase:="transcription:transcripts"
 $stats:=$tool.GetStats()
 HOST_Phase:="transcription:stats"
-$case:=New object("ok"; ($transcripts.length=1); "stdout"; Choose($transcripts.length>0; $transcripts[0].text; ""); "stderr"; ""; "exitCode"; 0; "value"; New object("count"; $transcripts.length; "text"; Choose($transcripts.length>0; $transcripts[0].text; ""); "language"; Choose($transcripts.length>0; $transcripts[0].language; ""); "isFinal"; Choose($transcripts.length>0; $transcripts[0].isFinal; False)))
+// Choose evaluates every argument, so read the first transcript only when it
+// exists: a failed transcription must report an empty case, not an index error.
+$text:=""
+$language:=""
+$isFinal:=False
+If ($transcripts.length>0)
+	$text:=$transcripts[0].text
+	$language:=$transcripts[0].language
+	$isFinal:=$transcripts[0].isFinal
+End if
+$case:=New object("ok"; ($transcripts.length=1); "stdout"; $text; "stderr"; ""; "exitCode"; 0; "value"; New object("count"; $transcripts.length; "text"; $text; "language"; $language; "isFinal"; $isFinal))
 $report.transcription:=New object("request"; $requestID; "realTimeFactor"; Choose(Value type($stats.realTimeFactor)=Is real; $stats.realTimeFactor; -1); "segmentCount"; $transcripts.length)
 If ($transcripts.length#1)
 	$report.success:=False

@@ -64,7 +64,7 @@ The bundled CLI reports its identity as one protocol line, which
 | `GetTranscript()` | Collection | committed final segments |
 | `GetStats()` | Object | latest statistics event |
 | `GetLastError()` | Object | structured error of the most recent job (`{}` when none) |
-| `GetState()` | Object | `{state; running; paused; session; model; backend; fileState; request}` |
+| `GetState()` | Object | `{state; running; paused; session; model; backend; fileState; request; compiled}` |
 
 `TranscribeFile` never disturbs a microphone session: the file request always
 uses its own worker. Only one file request runs at a time (`busy`). A refused
@@ -134,6 +134,8 @@ cs.Moonshine.Transcriber.new().terminate()
 
 `terminate()` is callable from a fresh instance: it finds every CLI process the
 component started in this process, terminates it and waits a bounded time.
+`compiled` in `GetState()` is the component's own `Is compiled mode`, so a host
+can prove it loaded the packed package rather than interpreted sources.
 
 ## Errors
 

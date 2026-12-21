@@ -141,7 +141,7 @@ Function Start($options : Object)->$ok : Boolean
 		return False
 	End if
 	This._worker:=$raw.worker
-	This._remember(This._worker)
+	This._remember("session"; This._worker)
 	// The launch succeeded; the CLI's own ready/final events are drained by Stop().
 	This._state:="listening"
 	$ok:=True
@@ -202,7 +202,9 @@ Function IsRunning()->$running : Boolean
 Function GetState()->$state : Object
 	var $model : Text
 	$model:=This._text(This._options; "model"; "")
-	$state:=New object("state"; This._state; "running"; This.IsRunning(); "paused"; This._pausedInput; "session"; This._session; "model"; $model; "backend"; This._text(This._options; "backend"; "cpu"); "fileState"; This._fileState; "request"; This._request)
+	// "compiled" is evaluated inside the component: a host that loads the packed
+	// package is itself interpreted, so it cannot report this on its own.
+	$state:=New object("state"; This._state; "running"; This.IsRunning(); "paused"; This._pausedInput; "session"; This._session; "model"; $model; "backend"; This._text(This._options; "backend"; "cpu"); "fileState"; This._fileState; "request"; This._request; "compiled"; Is compiled mode)
 
 Function GetStats()->$stats : Object
 	If (This._stats=Null)
@@ -267,7 +269,7 @@ Function TranscribeFile($path : Text; $options : Object)->$requestID : Text
 		return ""
 	End if
 	This._fileWorker:=$raw.worker
-	This._remember(This._fileWorker)
+	This._remember("file"; This._fileWorker)
 	return This._request
 
 // Wait for the current file transcription to finish. A bounded wait keeps the
@@ -295,25 +297,40 @@ Function Dispose()->$ok : Boolean
 	This._fileState:="idle"
 	$ok:=True
 
-// Callable from a fresh instance, e.g. the host's On Exit method: it finds
-// every worker this component started in this process and stops it.
+// Callable from a fresh instance, e.g. the host's On Exit method: it stops the
+// workers this component started in this process and succeeds when none run.
 Function terminate()->$ok : Boolean
-	var $workers : Variant
-	var $worker : Variant
+	var $session; $file : 4D.SystemWorker
+	var $raw : Variant
 	$ok:=True
-	If (Value type(<>moonshineWorkers)=Is collection)
-		$workers:=<>moonshineWorkers
-		<>moonshineWorkers:=New collection
-		For each ($worker; $workers)
-			If (Not(cs._Process.new().terminate($worker; 5000)))
+	// An unset interprocess slot holds no object, and assigning that (or Null,
+	// which raises -10718) straight to a 4D.SystemWorker variable fails, so the
+	// handle is inspected through a Variant first.
+	$raw:=<>moonshineSessionWorker
+	<>moonshineSessionWorker:=New object
+	If (Value type($raw)=Is object)
+		If (OB Instance of($raw; 4D.SystemWorker))
+			$session:=$raw
+			If (Not(cs._Process.new().terminate($session; 5000)))
 				$ok:=False
 			End if
-		End for each
+		End if
+	End if
+	$raw:=<>moonshineFileWorker
+	<>moonshineFileWorker:=New object
+	If (Value type($raw)=Is object)
+		If (OB Instance of($raw; 4D.SystemWorker))
+			$file:=$raw
+			If (Not(cs._Process.new().terminate($file; 5000)))
+				$ok:=False
+			End if
+		End if
 	End if
 	This._worker:=Null
 	This._fileWorker:=Null
 	This._state:="stopped"
 	This._fileState:="idle"
+	return $ok
 
 // ------------------------------------------------------------ event handling
 
@@ -642,20 +659,21 @@ Function _reset()
 	This._pausedInput:=False
 	This._modelInfo:=Null
 
-// The registry lets a fresh instance stop sessions started by another one. It
-// is an interprocess variable because 4D system workers cannot be stored in a
-// shared object, and it keeps only the most recent handles.
-Function _remember($worker : 4D.SystemWorker)
-	If (Value type(<>moonshineWorkers)#Is collection)
-		<>moonshineWorkers:=New collection
+// A fresh instance must be able to stop a session started by another one, so the
+// live handles live in interprocess variables. They are deliberately two typed
+// slots, not a Collection: compiled component code cannot store a live
+// 4D.SystemWorker in a Collection (push() raises -10716 Object or Collection
+// Expected and leaves the collection empty), while a plain assignment works.
+Function _remember($channel : Text; $worker : 4D.SystemWorker)
+	If ($channel="file")
+		<>moonshineFileWorker:=$worker
+	Else
+		<>moonshineSessionWorker:=$worker
 	End if
-	<>moonshineWorkers.push($worker)
-	While (<>moonshineWorkers.length>8)
-		<>moonshineWorkers.remove(0)
-	End while
 
 Function _forget()
-	<>moonshineWorkers:=New collection
+	<>moonshineSessionWorker:=New object
+	<>moonshineFileWorker:=New object
 
 Function _terminateWorker($channel : Text)
 	If ($channel="file")

@@ -181,7 +181,7 @@ The CLI never downloads models by itself: `CheckModel`, `models validate` and
 | `WaitForFile(timeoutMS)` | Boolean |
 | `GetTranscript()` | Collection of final segments |
 | `GetStats()` | latest statistics event |
-| `GetState()` | `{state; running; paused; session; model; backend; fileState; request}` |
+| `GetState()` | `{state; running; paused; session; model; backend; fileState; request; compiled}` |
 | `GetLastError()` | structured error of the latest job (`{}` when none) |
 | `Dispose()` | release this instance |
 
