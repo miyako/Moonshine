@@ -141,8 +141,11 @@ jobs:
 
           output = subprocess.run(["otool", "-L", "dist/moonshine-cli"],
                                   check=True, capture_output=True, text=True).stdout
+          # A universal binary prints one "<path> (architecture <arch>):" header
+          # per slice; only indented lines are actual dependencies.
           libraries = [line.split("(")[0].strip()
-                       for line in output.splitlines()[1:] if line.strip()]
+                       for line in output.splitlines()[1:]
+                       if line[:1] in ("\t", " ") and line.strip()]
           allowed = ("/usr/lib/", "/System/Library/")
           rejected = [path for path in libraries if not path.startswith(allowed)]
           print("\n".join(libraries))
@@ -316,7 +319,7 @@ jobs:
           python -m unittest tests.test_cli -v
       - name: Write the same-revision build manifest for the component
         run: |
-          python -c "import sys; sys.path.insert(0, 'scripts'); import build_provenance as p; print(p.record('.', '${{ matrix.target }}', 'dist/moonshine-cli.exe', True, 'MSVC 2022 (hosted ${{ matrix.runner }} runner)'))"
+          python -c "import sys; from pathlib import Path; sys.path.insert(0, 'scripts'); import build_provenance as p; print(p.record('.', '${{ matrix.target }}', Path('dist/moonshine-cli.exe'), True, 'MSVC 2022 (hosted ${{ matrix.runner }} runner)'))"
       - name: Upload the raw unsigned executable for central signing
         uses: actions/upload-artifact@v4
         with:
