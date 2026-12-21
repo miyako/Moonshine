@@ -275,8 +275,21 @@ jobs:
       - name: Require static linkage (no VC++ redistributable, system DLLs only)
         shell: pwsh
         run: |
-          $dumpbin = (Get-ChildItem "${env:VCToolsInstallDir}bin" -Recurse -Filter dumpbin.exe |
-            Select-Object -First 1).FullName
+          $dumpbin = $null
+          if ($env:VCToolsInstallDir) {
+            $dumpbin = (Get-ChildItem (Join-Path $env:VCToolsInstallDir 'bin') -Recurse `
+              -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          }
+          if (-not $dumpbin) {
+            # cmake configures MSVC outside an activated developer prompt, so the
+            # environment variable above is usually unset on hosted runners.
+            $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+            if (Test-Path $vswhere) {
+              $vs = & $vswhere -latest -products * -property installationPath
+              $dumpbin = (Get-ChildItem (Join-Path $vs 'VC/Tools/MSVC') -Recurse `
+                -Filter dumpbin.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+            }
+          }
           if (-not $dumpbin) { throw "dumpbin.exe not found" }
           $output = & $dumpbin /DEPENDENTS dist/moonshine-cli.exe
           $dlls = $output | Select-String -Pattern '^\s+([\w.-]+\.dll)$' -AllMatches |
@@ -298,6 +311,9 @@ jobs:
         run: |
           python scripts/fetch_model.py --model moonshine-v2-tiny-en --output models
           python -m unittest tests.test_cli -v
+      - name: Write the same-revision build manifest for the component
+        run: |
+          python -c "import sys; sys.path.insert(0, 'scripts'); import build_provenance as p; print(p.record('.', '${{ matrix.target }}', 'dist/moonshine-cli.exe', True, 'MSVC 2022 (hosted ${{ matrix.runner }} runner)'))"
       - name: Upload the raw unsigned executable for central signing
         uses: actions/upload-artifact@v4
         with:
@@ -309,7 +325,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cli-${{ matrix.target }}
-          path: dist/moonshine-cli.exe
+          path: |
+            dist/moonshine-cli.exe
+            dist/build-manifest.json
           if-no-files-found: error
           retention-days: 7
 
