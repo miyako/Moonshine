@@ -117,7 +117,7 @@ jobs:
       - name: Build both slices
         run: |
           for arch in arm64 x86_64; do
-            cmake -S . -B "build/$arch" \
+            cmake -S cli -B "build/$arch" \
               -DCMAKE_BUILD_TYPE=Release \
               -DCMAKE_OSX_ARCHITECTURES="$arch" \
               -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
@@ -155,7 +155,7 @@ jobs:
           MOONSHINE_CLI: dist/moonshine-cli
         run: |
           python3 scripts/fetch_model.py --model moonshine-v2-tiny-en --output models
-          python3 -m unittest tests.test_moonshine_cli -v
+          python3 -m unittest tests.test_cli -v
       - name: Sign and notarize the executable
         if: needs.preflight.outputs.apple_signing == 'true'
         env:
@@ -257,7 +257,7 @@ jobs:
           python-version: '3.12'
       - name: Build ${{ matrix.target }}
         run: >-
-          cmake -S . -B build/${{ matrix.target }}
+          cmake -S cli -B build/${{ matrix.target }}
           -DCMAKE_BUILD_TYPE=Release -A ${{ matrix.architecture }}
           && cmake --build build/${{ matrix.target }} --config Release --parallel 4
           --target moonshine-cli
@@ -297,7 +297,7 @@ jobs:
           MOONSHINE_CLI: dist/moonshine-cli.exe
         run: |
           python scripts/fetch_model.py --model moonshine-v2-tiny-en --output models
-          python -m unittest tests.test_moonshine_cli -v
+          python -m unittest tests.test_cli -v
       - name: Upload the raw unsigned executable for central signing
         uses: actions/upload-artifact@v4
         with:
