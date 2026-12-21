@@ -12,8 +12,34 @@
 #include "moonshine/platform.hpp"
 #include "moonshine/version.hpp"
 
+#if defined(_WIN32)
+#include <fcntl.h>
+#include <io.h>
+
+namespace {
+
+// The CLI protocol is LF-framed on every platform: JSON Lines consumers split on
+// "\n" and compare exact bytes, so a text-mode stdout would emit CRLF on Windows
+// and break the contract vectors and the 4D adapter's line handling.
+void UseBinaryStreams() {
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+    _setmode(_fileno(stderr), _O_BINARY);
+}
+
+}  // namespace
+#else
+namespace {
+
+void UseBinaryStreams() {}
+
+}  // namespace
+#endif
+
 int main(int argc, char **argv) {
     using namespace moonshine;
+
+    UseBinaryStreams();
 
     auto config = ParseConfig(argc, argv);
     if (!config.ok()) {

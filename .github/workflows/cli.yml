@@ -105,7 +105,7 @@ jobs:
   macos:
     name: macOS universal
     needs: preflight
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
