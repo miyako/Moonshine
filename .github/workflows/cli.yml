@@ -409,6 +409,7 @@ jobs:
     with:
       unsigned-artifact-id: ${{ needs.signing_inputs.outputs.x64_id }}
       unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.x64_digest }}
+      artifact-suffix: x64
 
   windows_sign_arm64:
     name: Sign windows-arm64
@@ -421,6 +422,7 @@ jobs:
     with:
       unsigned-artifact-id: ${{ needs.signing_inputs.outputs.arm64_id }}
       unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.arm64_digest }}
+      artifact-suffix: arm64
 
   # The strategy matrix cannot read the `needs` context, so each architecture
   # gets its own packaging job instead of a matrix row holding a signed id.
