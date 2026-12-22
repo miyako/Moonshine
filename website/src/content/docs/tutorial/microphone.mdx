@@ -1,0 +1,28 @@
+---
+title: 6. Record from the microphone
+sidebar:
+  order: 6
+---
+import { Code } from '@astrojs/starlight/components';
+import method from '../../../../snippets/MS_Live.4dm?raw';
+
+:::caution
+This step has not been run with a real microphone by the project's automated checks. The session
+calls were exercised with a WAV file as the audio source.
+:::
+
+<Code code={method} lang="txt" title="MS_Live" />
+
+- The operating system may ask for microphone permission the first time.
+- Nothing is delivered while you speak. `Stop` collects the transcript and runs your callbacks.
+- `vad` is `"energy"` (the default) or `"off"`. It is text, not a Boolean.
+- Give `Start` a `timeoutSeconds` longer than your longest session. If the process has already
+  ended when you call `Stop`, 4D can raise a "Broken pipe" error.
+
+Add this to your `On Exit` database method so no capture process is left running:
+
+```txt
+cs.Moonshine.Transcriber.new().terminate()
+```
+
+You have finished the tutorial. See the [documentation](../../docs/) for every method and option.

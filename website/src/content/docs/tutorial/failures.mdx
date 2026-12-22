@@ -1,0 +1,22 @@
+---
+title: 4. Handle failures
+sidebar:
+  order: 4
+---
+import { Code } from '@astrojs/starlight/components';
+import method from '../../../../snippets/MS_Checked.4dm?raw';
+
+A missing model, a file that is not audio, or a long recording should each produce a clear message.
+
+<Code code={method} lang="txt" title="MS_Checked" />
+
+Two things to remember:
+
+- **Refused** and **failed** are different. `TranscribeFile` returns `""` when nothing was started.
+  `WaitForFile` returns `False` when a run started and then failed or did not finish.
+- **Set `timeoutSeconds` for long files.** The process is stopped after 30 seconds by default,
+  whatever value you pass to `WaitForFile`.
+
+The full list of codes is in [Errors](../../docs/errors/).
+
+Next: [export subtitles](../subtitles/).

@@ -1,0 +1,28 @@
+---
+title: 2. Get a model
+sidebar:
+  order: 2
+---
+import { Code } from '@astrojs/starlight/components';
+import path from '../../../../snippets/MS_Path.4dm?raw';
+
+Models are not bundled. From a copy of the repository, run:
+
+```sh
+python3 scripts/fetch_model.py --model moonshine-v2-tiny-en --output /path/to/YourProject/Resources
+```
+
+This downloads the English tiny model (about 44 MB) from Hugging Face, checks each file's SHA256
+and writes a `model.json` manifest. It also downloads `test-0.wav`, a short sample used below.
+
+You should now have `Resources/moonshine-v2-tiny-en/`.
+
+## A path helper
+
+The CLI needs an ordinary system path. 4D paths such as `/RESOURCES/…` are virtual, and a folder
+path ends with a separator that version 1.0 of the CLI rejects. Create a project method named
+`MS_Path`; every later step uses it.
+
+<Code code={path} lang="txt" title="MS_Path" />
+
+Next: [transcribe a file](../first-transcript/).

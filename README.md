@@ -331,6 +331,7 @@ the signer's allowlist before a signed Windows asset can be produced.
 
 ## Documentation
 
+* [Website: features, tutorial and docs](https://miyako.github.io/Moonshine/).
 * [DESIGN.md](DESIGN.md) — product and protocol design of the CLI and component.
 * [AGENTS.md](AGENTS.md) — the implementation/acceptance playbook used to build and
   release this repository.
