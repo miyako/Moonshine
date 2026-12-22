@@ -130,10 +130,12 @@ class ContractTests:
                  *(["-A", "x64"] if os.name == "nt" else [])],
                 ["cmake", "--build", str(build), "--config", "Release"],
             ]
+        # A cold release build of the whole static dependency tree needs well over
+        # fifteen minutes on an Intel macOS runner, so the budget is configurable.
+        budget = int(os.environ.get("CLI_BUILD_TIMEOUT", "3600"))
         for command in commands:
-            # A cold release build can take several minutes on hosted runners.
             result = subprocess.run(
-                command, cwd=source, env=environment, capture_output=True, timeout=900
+                command, cwd=source, env=environment, capture_output=True, timeout=budget
             )
             if result.returncode:
                 raise RuntimeError(
