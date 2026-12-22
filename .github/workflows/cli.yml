@@ -372,7 +372,9 @@ jobs:
           with urllib.request.urlopen(request, timeout=60) as response:
               artifacts = json.load(response)["artifacts"]
 
-          wanted = {target: f"windows-unsigned-{run_id}-{attempt}-{target}"
+          # The upload names carry the full CMake target (windows-x64), so the
+          # resolver has to match that exact suffix.
+          wanted = {target: f"windows-unsigned-{run_id}-{attempt}-windows-{target}"
                     for target in ("x64", "arm64")}
           resolved = {}
           for artifact in artifacts:
