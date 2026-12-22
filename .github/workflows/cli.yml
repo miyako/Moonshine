@@ -246,9 +246,11 @@ jobs:
           - target: windows-x64
             runner: windows-2022
             architecture: x64
+            slug: x64
           - target: windows-arm64
             runner: windows-11-arm
             architecture: ARM64
+            slug: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -323,7 +325,7 @@ jobs:
       - name: Upload the raw unsigned executable for central signing
         uses: actions/upload-artifact@v4
         with:
-          name: windows-unsigned-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
+          name: windows-unsigned-${{ matrix.slug }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/moonshine-cli.exe
           if-no-files-found: error
           retention-days: 1
@@ -372,9 +374,10 @@ jobs:
           with urllib.request.urlopen(request, timeout=60) as response:
               artifacts = json.load(response)["artifacts"]
 
-          # The upload names carry the full CMake target (windows-x64), so the
-          # resolver has to match that exact suffix.
-          wanted = {target: f"windows-unsigned-{run_id}-{attempt}-windows-{target}"
+          # The central signer only accepts the canonical
+          # "windows-unsigned[-<slug>]-<run_id>-<attempt>" shape, so both
+          # architectures carry their own slug ahead of the run placeholders.
+          wanted = {target: f"windows-unsigned-{target}-{run_id}-{attempt}"
                     for target in ("x64", "arm64")}
           resolved = {}
           for artifact in artifacts:
@@ -402,7 +405,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
     with:
       unsigned-artifact-id: ${{ needs.signing_inputs.outputs.x64_id }}
       unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.x64_digest }}
@@ -414,7 +417,7 @@ jobs:
       contents: read
       actions: read
       id-token: write
-    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@64b109de5473650452815bffe045dc2006abfaf4
+    uses: miyako/4d-windows-signing/.github/workflows/sign-windows.yml@8c4ca99b3b7b373683a15901226d9bc28b86f972
     with:
       unsigned-artifact-id: ${{ needs.signing_inputs.outputs.arm64_id }}
       unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.arm64_digest }}
