@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from accept_hosted import ensure_model
 from build_cli import build, native_target, smoke_test
 from build_provenance import commit, sha256
 from ci_config import ROOT, TARGETS, assemble, load_config, require_tool4d_host
@@ -25,7 +26,7 @@ def accept(root, repository, tool4d, cross=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     names = ["unit", "icons", *("cli_build_" + target for target in TARGETS),
              *("cli_test_" + target for target in TARGETS), "cli_rosetta",
-             "dependencies", "assembly", "source_host", "compile", "package", "compiled_host",
+             "dependencies", "assembly", "model", "source_host", "compile", "package", "compiled_host",
              "hosted_cli", "native_intel_4d", "windows_4d", "release_download", "signing"]
     report = {"schema": 1, "scope": "local", "release_ready": False, "result": "partial",
               "started_at": datetime.now(timezone.utc).isoformat(),
@@ -90,13 +91,15 @@ def accept(root, repository, tool4d, cross=False):
                 raise ValueError("non-system macOS dependencies need explicit packaging/review: " + repr(extra))
             return {"macOS": dependencies, "windows": "not inspected locally; verify native CI runtime/DLL dependencies"}
         step("dependencies", dependencies)
-        source = step("source_host", lambda: test_4d(root, tool4d))
+        model = step("model", lambda: {"path": str(ensure_model(root))})
+        model_path = Path(model["path"])
+        source = step("source_host", lambda: test_4d(root, tool4d, model=model_path))
         (output.parent / "source-host-status.json").write_text(json.dumps(source, indent=2) + "\n")
         step("compile", lambda: compile_component(root, tool4d))
         archive = step("package", lambda: package(root, repository=repository, tag=config["version"]))
         report["artifact"] = {"path": str(archive), "sha256": sha256(archive), "bytes": archive.stat().st_size}
         unpacked = unpack_for_test(root, archive)
-        compiled = step("compiled_host", lambda: test_4d(root, tool4d, unpacked))
+        compiled = step("compiled_host", lambda: test_4d(root, tool4d, unpacked, model_path))
         (output.parent / "compiled-host-status.json").write_text(json.dumps(compiled, indent=2) + "\n")
         if sha256(archive) != report["artifact"]["sha256"]:
             raise ValueError("final archive changed during host acceptance")

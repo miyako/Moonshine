@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create an inspectable compiled ZIP and evidence without publishing a release."""
 import argparse
+import os
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -17,6 +18,30 @@ from sign_release import release_policies
 from test_4d import test_4d
 
 
+DEFAULT_MODEL = "moonshine-v2-tiny-en"
+
+
+def ensure_model(root):
+    """Resolve the model the host fixture transcribes with, fetching it if needed."""
+    override = os.environ.get("MOONSHINE_MODEL")
+    if override:
+        model = Path(override).expanduser().resolve()
+        if not (model / "model.json").is_file():
+            raise ValueError("MOONSHINE_MODEL does not name an installed model: " + str(model))
+        return model
+    model = root / "models" / DEFAULT_MODEL
+    if (model / "model.json").is_file():
+        return model
+    source = root / "scripts" / "fetch_model.py"
+    if not source.is_file() or source.is_symlink():
+        raise ValueError("a pinned model is required and scripts/fetch_model.py is missing")
+    subprocess.run([sys.executable, str(source), "--model", DEFAULT_MODEL,
+                    "--output", str(root / "models")], cwd=root, check=True)
+    if not (model / "model.json").is_file():
+        raise ValueError("model fetch did not install " + DEFAULT_MODEL)
+    return model
+
+
 def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
     root = Path(root).resolve()
     output = root / "build/hosted-acceptance.json"
@@ -31,7 +56,7 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
         "windows_signing_required": False,
         "steps": {name: {"status": "not_run", "reason": "not exercised"} for name in (
             *("cli_test_" + target for target in TARGETS), "assembly", "source_host",
-            "compile", "package", "unsigned_compiled_host", "compiled_host", "native_intel_4d", "windows_4d",
+            "compile", "package", "model", "unsigned_compiled_host", "compiled_host", "native_intel_4d", "windows_4d",
             "signing", "signing_proof", "windows_signing", "release_download")},
     }
 
@@ -73,8 +98,10 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
                     raise ValueError("Windows signing policy requires central signed-artifact acceptance")
                 proof = verify_windows_signing(manifest, config, repository, report["commit"])
                 report["steps"]["windows_signing"] = {"status": "passed", "details": proof}
+        model = step("model", lambda: {"id": DEFAULT_MODEL, "path": str(ensure_model(root))})
+        model_path = Path(model["path"])
         step("assembly", lambda: assemble(root))
-        source = step("source_host", lambda: test_4d(root, tool))
+        source = step("source_host", lambda: test_4d(root, tool, model=model_path))
         (output.parent / "source-host-status.json").write_text(json.dumps(source, indent=2) + "\n")
         step("compile", lambda: compile_component(root, tool))
         archive = step("package", lambda: package(
@@ -83,7 +110,7 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
         if require_apple_signing:
             unsigned_hash = sha256(archive)
             unsigned = step("unsigned_compiled_host", lambda: test_4d(
-                root, tool, unpack_for_test(root, archive)))
+                root, tool, unpack_for_test(root, archive), model_path))
             (output.parent / "unsigned-compiled-host-status.json").write_text(
                 json.dumps(unsigned, indent=2) + "\n")
             if sha256(archive) != unsigned_hash:
@@ -119,7 +146,7 @@ def accept(root, repository, tool4d, tag=None, require_apple_signing=False):
                 root, config, report["commit"], report["steps"]["compile"]["details"]["input_sha256"],
                 report["unsigned_artifact"]["sha256"], report["assets"]))
         unpacked = unpack_for_test(root, archive)
-        compiled = step("compiled_host", lambda: test_4d(root, tool, unpacked))
+        compiled = step("compiled_host", lambda: test_4d(root, tool, unpacked, model_path))
         (output.parent / "compiled-host-status.json").write_text(json.dumps(compiled, indent=2) + "\n")
         for asset, evidence in zip(assets, report["assets"]):
             if sha256(asset) != evidence["sha256"]:

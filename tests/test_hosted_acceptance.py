@@ -30,8 +30,11 @@ class HostedAcceptanceTests(unittest.TestCase):
             executable.write_bytes(test_delivery.synthetic_pe() if target == "windows-x64" else b"native slice")
             record(self.root, target, executable, True, "synthetic test compiler")
         self.host_calls = []
+        self.models = []
+        self.model = self.root / "models/example-model"
 
-    def host(self, root, tool, component=None):
+    def host(self, root, tool, component=None, model=None):
+        self.models.append(model)
         self.host_calls.append(component is not None)
         return {"success": True, "finished": True, "compiled": component is not None}
 
@@ -39,6 +42,7 @@ class HostedAcceptanceTests(unittest.TestCase):
         with patch.object(accept_hosted, "require_tool4d_host"), patch.object(
                 accept_hosted, "assemble"), patch.object(
                 accept_hosted, "compile_component", return_value=self.fixture.status), patch.object(
+                accept_hosted, "ensure_model", return_value=self.model), patch.object(
                 accept_hosted, "test_4d", side_effect=self.host), patch.object(
                 accept_hosted.subprocess, "run", side_effect=subprocess_run,
                 return_value=subprocess.CompletedProcess([], 0, "tool4d 20.7 101905\n", "")), patch(
@@ -51,6 +55,7 @@ class HostedAcceptanceTests(unittest.TestCase):
         self.assertTrue(report["finished"])
         self.assertEqual(report["steps"]["package"]["status"], "passed")
         self.assertEqual(self.host_calls, [False, True])
+        self.assertEqual(self.models, [self.model, self.model])
 
     def test_local_orchestrator_packages_with_prefix_free_version(self):
         with patch.object(accept_local, "doctor", return_value={}), patch.object(
@@ -58,6 +63,7 @@ class HostedAcceptanceTests(unittest.TestCase):
                 accept_local, "native_target", return_value="macos-arm64"), patch.object(
                 accept_local, "build"), patch.object(accept_local, "assemble"), patch.object(
                 accept_local, "compile_component", return_value=self.fixture.status), patch.object(
+                accept_local, "ensure_model", return_value=self.model), patch.object(
                 accept_local, "test_4d", side_effect=self.host), patch.object(
                 accept_local.subprocess, "run",
                 return_value=subprocess.CompletedProcess([], 0, "synthetic tool4d identity\n", "")):
@@ -184,7 +190,7 @@ class HostedAcceptanceTests(unittest.TestCase):
                 (archive.parent / "example-component-signing.json").write_text(json.dumps(proof))
             return subprocess.CompletedProcess(arguments, 0, "tool4d 20.7 101905\n", "")
 
-        def host(root, tool, component=None):
+        def host(root, tool, component=None, model=None):
             self.host_calls.append(component is not None)
             if len(self.host_calls) == 3:
                 self.assertTrue((component / "Resources/signed-boundary.txt").is_file())
