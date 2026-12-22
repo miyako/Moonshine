@@ -180,6 +180,10 @@ def _host_path_prefix(label, windows=None):
 def test_4d(root, tool4d, component=None, model=None, audio=None):
     model = model or os.environ.get("MOONSHINE_MODEL")
     audio = audio or os.environ.get("MOONSHINE_AUDIO")
+    if model and not audio:
+        sample = Path(model) / "test-0.wav"
+        if sample.is_file():
+            audio = sample
     _no_symlinks(root, recursive=False)
     root = Path(root).resolve()
     config = _read_json(root / "template.json")
