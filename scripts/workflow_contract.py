@@ -667,8 +667,10 @@ def adoption_readiness(root, repository):
     identity = github_metadata(root, ["repo", "view", repository, "--json", "nameWithOwner"])
     require(isinstance(identity, dict) and identity.get("nameWithOwner") == repository,
             "repository must match the canonical GitHub identity including case")
+    # One more than permitted, so an unexpected workflow is still seen.
+    limit = str(len(configuration(root)["additional_workflows"]) + 5)
     workflows = github_metadata(root, [
-        "workflow", "list", "--repo", repository, "--all", "--limit", "5",
+        "workflow", "list", "--repo", repository, "--all", "--limit", limit,
         "--json", "name,path,state"])
     expected = {(".github/workflows/" + file + ".yml", name, "active")
                 for file, name in (("build", "Build"), ("bump-version", "Bump version"), ("ci", "CI"),

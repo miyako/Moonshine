@@ -1,0 +1,102 @@
+---
+import logo from '../assets/logo.png';
+import first from '../../snippets/MS_First.4dm?raw';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const repo = 'https://github.com/miyako/Moonshine';
+const features = [
+  ['Stays on the machine', 'Recognition runs locally with the Moonshine v2 model. No cloud call, no account, no API key, and the CLI never downloads anything.'],
+  ['Audio files', 'Give it a PCM WAV file and get back text with segment timestamps and timing statistics. The CLI resamples for you.'],
+  ['Microphone sessions', 'Start, pause, resume, flush and stop a capture session, with energy-based voice activity detection.'],
+  ['Check before you record', 'CheckModel reports whether a model folder is valid, verified and loadable.'],
+  ['Errors as data', 'Refused and failed jobs report a code and message through GetLastError().'],
+  ['No plug-in to install', 'A 4D component with a bundled native executable: universal macOS and Windows x64.'],
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Moonshine for 4D: offline speech to text</title>
+    <meta name="description" content="A 4D component that turns audio into text, entirely on the machine that runs 4D." />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="wrap nav">
+      <a class="brand" href={base}><img src={logo.src} alt="" width="28" height="28" /> Moonshine for 4D</a>
+      <nav>
+        <a href={`${base}tutorial/`}>Tutorial</a>
+        <a href={`${base}docs/`}>Docs</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+    <main>
+      <section class="wrap hero">
+        <div>
+          <h1>Speech to text for 4D, without the cloud.</h1>
+          <p>A component that transcribes audio files and microphone input entirely on the machine that runs 4D.</p>
+          <p class="actions">
+            <a class="button primary" href={`${base}tutorial/`}>Start the tutorial</a>
+            <a class="button" href={`${repo}/releases/latest`}>Download</a>
+          </p>
+          <p class="small">4D 20.7 or later · macOS 11+ or Windows x64 · MIT component code · models downloaded separately</p>
+        </div>
+        <pre class="code"><code>{first}</code></pre>
+      </section>
+      <section class="wrap grid">
+        {features.map(([title, body]) => (
+          <article><h2>{title}</h2><p>{body}</p></article>
+        ))}
+      </section>
+      <section class="wrap how">
+        <h2>How it works</h2>
+        <ol class="flow">
+          <li><strong>Your 4D code</strong><span>calls <code>cs.Moonshine.Transcriber</code></span></li>
+          <li><strong>4D.SystemWorker</strong><span>starts the bundled process</span></li>
+          <li><strong>moonshine-cli</strong><span>decodes audio and runs sherpa-onnx</span></li>
+          <li><strong>JSON lines</strong><span>come back as transcripts and statistics</span></li>
+        </ol>
+        <h2>Know before you start</h2>
+        <ul>
+          <li>Transcripts arrive when a run ends, not word by word. There are no partial results.</li>
+          <li>CPU only. The pinned models are for English, and you download them.</li>
+          <li>Intel Mac and Windows loading inside 4D have not been verified by the automated acceptance tests.</li>
+        </ul>
+      </section>
+    </main>
+    <footer class="wrap small">
+      <a href={`${repo}/blob/main/LICENSE`}>MIT licence</a> ·
+      <a href={`${repo}/tree/main/component/Moonshine/Resources/licenses`}>Third-party notices</a>
+    </footer>
+  </body>
+</html>
+
+<style>
+  :global(:root) { --bg: #f7fafc; --fg: #14222f; --muted: #52687a; --card: #ffffff; --line: #d8e3ea; --link: #0b6e99; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root) { --bg: #0d1a28; --fg: #e8f1f7; --muted: #a3b8c8; --card: #152a40; --line: #27405a; --link: #62d9fb; }
+  }
+  :global(body) { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.25rem; }
+  a { color: var(--link); }
+  .nav { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding-top: 1rem; padding-bottom: 1rem; }
+  .nav nav { display: flex; gap: 1.25rem; }
+  .brand { display: flex; align-items: center; gap: .5rem; color: var(--fg); font-weight: 600; text-decoration: none; }
+  .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 2rem; align-items: center; padding-top: 3rem; padding-bottom: 3rem; }
+  h1 { font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.12; margin: 0 0 1rem; }
+  .actions { display: flex; gap: .75rem; flex-wrap: wrap; }
+  .button { border: 1px solid var(--line); border-radius: 8px; padding: .6rem 1.1rem; text-decoration: none; font-weight: 600; }
+  .primary { background: #62d9fb; border-color: #62d9fb; color: #0d1a28; }
+  .small { color: var(--muted); font-size: .875rem; }
+  .code { background: #18314c; color: #e8f1f7; border-radius: 12px; padding: 1.25rem; overflow-x: auto; font-size: .78rem; line-height: 1.55; margin: 0; min-width: 0; tab-size: 4; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.25rem; }
+  article h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+  article p { margin: 0; color: var(--muted); }
+  .how { padding-top: 2.5rem; }
+  .flow { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
+  .flow li { border-top: 3px solid #62d9fb; padding-top: .5rem; display: flex; flex-direction: column; }
+  .flow span { color: var(--muted); }
+  footer { padding-top: 2rem; padding-bottom: 3rem; border-top: 1px solid var(--line); margin-top: 2rem; }
+</style>

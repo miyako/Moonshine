@@ -11,6 +11,7 @@
     }
   ],
   "additional_workflows": [
-    "cli.yml"
+    "cli.yml",
+    "pages.yml"
   ]
 }

@@ -1,0 +1,28 @@
+---
+title: 5. Export subtitles
+sidebar:
+  order: 5
+---
+import { Code } from '@astrojs/starlight/components';
+import srt from '../../../../snippets/MS_SRT.4dm?raw';
+import run from '../../../../snippets/MS_Export.4dm?raw';
+
+Segments carry timestamps, so writing a SubRip file takes a few lines. Create `MS_SRT`:
+
+<Code code={srt} lang="txt" title="MS_SRT" />
+
+Then `MS_Export`:
+
+<Code code={run} lang="txt" title="MS_Export" />
+
+For the sample file you get:
+
+```text
+1
+00:00:00,000 --> 00:00:03,845
+Ask not what your country can do for you. Ask what you can do for your country.
+```
+
+Longer recordings produce one numbered block for each utterance the engine detects.
+
+Next: [record from the microphone](../microphone/).

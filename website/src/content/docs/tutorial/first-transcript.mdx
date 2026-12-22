@@ -1,0 +1,29 @@
+---
+title: 3. Transcribe a file
+sidebar:
+  order: 3
+---
+import { Code } from '@astrojs/starlight/components';
+import method from '../../../../snippets/MS_First.4dm?raw';
+
+Create a method named `MS_First` and run it.
+
+<Code code={method} lang="txt" title="MS_First" />
+
+The alert shows:
+
+```text
+Ask not what your country can do for you. Ask what you can do for your country.
+```
+
+What happened:
+
+- `TranscribeFile` started `moonshine-cli` in its own process and returned at once.
+- `WaitForFile` blocked until it finished, or returned `False` on failure.
+- `GetTranscript` returned a collection of segments, each with `text`, `start` and `end` in seconds.
+- `Dispose` released the instance.
+
+`Folder(Folder("/RESOURCES").platformPath; fk platform path)` turns the virtual resources folder
+into a real one.
+
+Next: [handle failures](../failures/).
