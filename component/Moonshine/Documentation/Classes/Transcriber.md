@@ -50,7 +50,7 @@ The bundled CLI reports its identity as one protocol line, which
 `GetVersion()` returns unchanged (plus `component` and `class`):
 
 ```json
-{"protocol":1,"version":"1.0.0","name":"moonshine-cli","engine":"sherpa-onnx","engineVersion":"2.0.4"}
+{"protocol":1,"version":"1.0.1","name":"moonshine-cli","engine":"sherpa-onnx","engineVersion":"2.0.4"}
 ```
 
 | Method | Returns | Notes |

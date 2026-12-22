@@ -6,7 +6,7 @@
         "--version"
       ],
       "exitCode": 0,
-      "stdout": "moonshine-cli 1.0.0\nprotocol 1\nsherpa-onnx 2.0.4\n",
+      "stdout": "moonshine-cli 1.0.1\nprotocol 1\nsherpa-onnx 2.0.4\n",
       "stderr": ""
     },
     {

@@ -61,7 +61,7 @@
       },
       {
         "path": "/version/value/version",
-        "equals": "1.0.0"
+        "equals": "1.0.1"
       },
       {
         "path": "/version/value/protocol",

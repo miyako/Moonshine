@@ -6,6 +6,6 @@
   "cli": "moonshine-cli",
   "language": "cpp",
   "feature": "Offline Moonshine v2 speech-to-text: transcribe audio files and live microphone input to text through a line-delimited JSON session protocol",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "feature_class": "Transcriber"
 }

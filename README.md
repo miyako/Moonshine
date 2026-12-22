@@ -198,7 +198,7 @@ the tests run directly:
 
 | Invocation | Result |
 | --- | --- |
-| `moonshine-cli --version` | 0 / `{"protocol":1,"version":"1.0.0"}` + LF / empty |
+| `moonshine-cli --version` | 0 / `{"protocol":1,"version":"1.0.1"}` + LF / empty |
 | `moonshine-cli transcribe --model DIR --input FILE [--format jsonl\|json\|text]` | 0 / protocol events / diagnostics |
 | `moonshine-cli serve --model DIR` | 0 / events on stdout, commands on stdin |
 | `moonshine-cli check --model DIR` | 0 / validation document |

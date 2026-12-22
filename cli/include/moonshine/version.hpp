@@ -4,7 +4,7 @@
 // package.json must stay aligned with this value.
 #pragma once
 
-#define MOONSHINE_VERSION "1.0.0"
+#define MOONSHINE_VERSION "1.0.1"
 #define MOONSHINE_PROTOCOL 1
 #define MOONSHINE_ENGINE "sherpa-onnx"
 
