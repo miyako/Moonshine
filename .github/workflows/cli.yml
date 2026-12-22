@@ -422,28 +422,22 @@ jobs:
       unsigned-artifact-id: ${{ needs.signing_inputs.outputs.arm64_id }}
       unsigned-artifact-digest: ${{ needs.signing_inputs.outputs.arm64_digest }}
 
-  package_windows:
-    name: Package ${{ matrix.target }}
-    needs: [preflight, windows_sign_x64, windows_sign_arm64]
+  # The strategy matrix cannot read the `needs` context, so each architecture
+  # gets its own packaging job instead of a matrix row holding a signed id.
+  package_windows_x64:
+    name: Package windows-x64
+    needs: [preflight, windows_sign_x64]
     if: needs.preflight.outputs.publish == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: windows-x64
-            signed_id: ${{ needs.windows_sign_x64.outputs.signed-artifact-id }}
-          - target: windows-arm64
-            signed_id: ${{ needs.windows_sign_arm64.outputs.signed-artifact-id }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: ${{ matrix.signed_id }}
+          artifact-ids: ${{ needs.windows_sign_x64.outputs.signed-artifact-id }}
           path: signed
           merge-multiple: true
       - name: Verify central evidence and package the signed executable
         env:
-          TARGET: ${{ matrix.target }}
+          TARGET: windows-x64
         run: |
           python3 - <<'PY'
           import hashlib
@@ -488,16 +482,83 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: cli-${{ matrix.target }}-signed
+          name: cli-windows-x64-signed
           path: |
-            dist/moonshine-cli-${{ matrix.target }}.zip
-            dist/moonshine-cli-${{ matrix.target }}.zip.sha256
+            dist/moonshine-cli-windows-x64.zip
+            dist/moonshine-cli-windows-x64.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  # The strategy matrix cannot read the `needs` context, so each architecture
+  # gets its own packaging job instead of a matrix row holding a signed id.
+  package_windows_arm64:
+    name: Package windows-arm64
+    needs: [preflight, windows_sign_arm64]
+    if: needs.preflight.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.windows_sign_arm64.outputs.signed-artifact-id }}
+          path: signed
+          merge-multiple: true
+      - name: Verify central evidence and package the signed executable
+        env:
+          TARGET: windows-arm64
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          root = Path("signed")
+          expected = {"evidence.json", "original/moonshine-cli.exe",
+                      "signed/moonshine-cli.exe"}
+          actual = {path.relative_to(root).as_posix()
+                    for path in root.rglob("*") if path.is_file()}
+          if actual != expected:
+              sys.exit(f"unexpected signed artifact layout: {sorted(actual)}")
+          evidence = json.loads((root / "evidence.json").read_text(encoding="utf-8"))
+          files = evidence.get("files")
+          if evidence.get("schema_version") != 1 or not isinstance(files, list) \
+                  or len(files) != 1 or files[0].get("path") != "moonshine-cli.exe":
+              sys.exit("evidence does not describe the expected executable")
+          item = files[0]
+          signed = (root / "signed/moonshine-cli.exe").read_bytes()
+          original = (root / "original/moonshine-cli.exe").read_bytes()
+          signature = item.get("signature") or {}
+          if (hashlib.sha256(signed).hexdigest() != item.get("signed_sha256")
+                  or hashlib.sha256(original).hexdigest() != item.get("original_sha256")
+                  or signature.get("valid") is not True
+                  or signature.get("timestamped") is not True):
+              sys.exit("central signature evidence does not verify")
+          target = os.environ["TARGET"]
+          archive = Path("dist") / f"moonshine-cli-{target}.zip"
+          archive.parent.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
+              info = zipfile.ZipInfo("moonshine-cli.exe", (2020, 1, 1, 0, 0, 0))
+              info.external_attr = 0o755 << 16
+              bundle.writestr(info, signed)
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          (Path("dist") / f"moonshine-cli-{target}.zip.sha256").write_text(
+              f"{digest}  moonshine-cli-{target}.zip\n", encoding="utf-8")
+          print(target, digest)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli-windows-arm64-signed
+          path: |
+            dist/moonshine-cli-windows-arm64.zip
+            dist/moonshine-cli-windows-arm64.zip.sha256
           if-no-files-found: error
           retention-days: 7
 
   publish:
     name: Publish cli-v${{ needs.preflight.outputs.version }}
-    needs: [preflight, macos, package_windows]
+    needs: [preflight, macos, package_windows_x64, package_windows_arm64]
     if: needs.preflight.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
