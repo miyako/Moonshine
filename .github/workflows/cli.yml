@@ -566,6 +566,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # `gh release create` resolves the remote through git, and every asset is
+      # already downloaded as an artifact, so a shallow checkout is enough.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -612,6 +617,13 @@ jobs:
           VERSION: ${{ needs.preflight.outputs.version }}
         run: |
           tag="cli-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists; delete it before republishing" >&2
+            exit 1
+          fi
+          # The tag carries the source revision the assets were built from.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" >/dev/null
           gh release create "$tag" \
             --title "moonshine-cli $VERSION" \
             --notes "Static, signed executables for Moonshine v2 speech to text." \
