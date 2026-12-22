@@ -132,7 +132,11 @@ def build(root, target, language=None, cross=False):
             ["cmake", "--build", str(output / "cmake"), "--config", "Release"],
         ]
     for command in commands:
-        subprocess.run(command, cwd=source, env=env, check=True, timeout=600)
+        # The static sherpa-onnx dependency tree needs well over the ten minutes
+        # a slow macOS Intel runner could manage, so the build budget is
+        # configurable; the test budget below stays tight.
+        subprocess.run(command, cwd=source, env=env, check=True,
+                       timeout=int(os.environ.get("CLI_BUILD_TIMEOUT", "3600")))
     if target == native:
         if selected == "go":
             # The race detector requires cgo; the static build env above
