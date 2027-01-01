@@ -118,39 +118,34 @@ class ReleaseRefTests(unittest.TestCase):
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "template.json version"):
                 ci_config.load_config(ROOT, tag=tag)
 
-    def test_separate_source_bump_and_main_only_immutable_build(self):
+    def test_combined_source_bump_and_main_only_immutable_build(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         release = (ROOT / ".github/workflows/build.yml").read_text(encoding="utf-8")
-        bump = (ROOT / ".github/workflows/bump-version.yml").read_text(encoding="utf-8")
         # The canonical four plus any workflow declared by workflow-contract.json
         # (this destination adds cli.yml to publish the standalone CLI assets).
         declared = json.loads((ROOT / "workflow-contract.json").read_text(encoding="utf-8"))
-        expected = ["build.yml", "bump-version.yml", "ci.yml", "windows-signing.yml"]
+        expected = ["build.yml", "ci.yml", "windows-signing.yml"]
         expected += [name for name in declared.get("additional_workflows", []) if name not in expected]
         self.assertEqual(sorted(path.name for path in (ROOT / ".github/workflows").iterdir()),
                          sorted(expected))
         self.assertTrue(ci.startswith("name: CI\n"))
         self.assertTrue(release.startswith("name: Build\n"))
-        self.assertTrue(bump.startswith("name: Bump version\n"))
         self.assertIn("branches: ['**']", ci)
         self.assertNotIn("  push:", release)
         self.assertNotIn("version_tag:", release)
-        self.assertNotIn("mode:", release)
-        self.assertIn("options: [patch, minor, major]", bump)
-        self.assertIn("default: patch", bump)
+        self.assertIn("mode:", release)
+        self.assertIn("options: [patch, minor, major]", release)
+        self.assertIn("default: patch", release)
         self.assertIn("group: publish\n  cancel-in-progress: false", release)
         self.assertIn("if: github.ref != 'refs/heads/main'", release)
         self.assertIn("ref: ${{ github.sha }}", release)
         self.assertNotIn("bump_release.py", release)
         self.assertIn("release_tag: ${{ steps.source.outputs.release_tag }}", release)
-        self.assertIn('scripts/release_source.py --repository "$GITHUB_REPOSITORY" bump --mode "$MODE"', bump)
+        self.assertIn('scripts/release_source.py --repository "$GITHUB_REPOSITORY" bump --mode "$MODE"', release)
         self.assertNotIn('v${{ steps.source.outputs', release)
         self.assertNotIn("git commit", release)
         self.assertNotIn("git push", release)
-        self.assertEqual(release.count("contents: write"), 1)
-        self.assertEqual(bump.count("contents: write"), 1)
-        self.assertNotIn("scripts/release_assets.py", bump)
-        self.assertNotIn("workflow run", bump)
+        self.assertEqual(release.count("contents: write"), 2)
         self.assertEqual(ci.count("uses: actions/checkout@v4"), 3)
         self.assertEqual(ci.count("ref: ${{ inputs.source_sha || github.sha }}"), 3)
         self.assertEqual(ci.count("&& !inputs.release_call"), 4)

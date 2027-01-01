@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 STARTERS = ROOT / "cli-starters"
 CONTRACT = ROOT / "tests" / "cli-contract.json"
 ENVELOPE = b'{"protocol":1,"kind":"error"'
-# Bump version rewrites this literal; the test proves it tracks package.json.
-VERSION_ENVELOPE = '{"protocol":1,"version":"1.0.1"}'
+# combined Build rewrites this literal; the test proves it tracks package.json.
+VERSION_ENVELOPE = '{"protocol":1,"version":"21.0.0"}'
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_cli
 

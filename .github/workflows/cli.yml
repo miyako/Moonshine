@@ -14,7 +14,7 @@ name: CLI
 # template's three release entry points: the reusable component CI builds a
 # small starter CLI inside a 600 s budget and has no Windows ARM64 target, so it
 # cannot build sherpa-onnx from source. Component publication stays on Build /
-# Bump version / CI; the CLI assets are released here because the component
+# Build / CI; the CLI assets are released here because the component
 # bundles the *released* executables in Resources/bin.
 
 on:
