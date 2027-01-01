@@ -198,7 +198,7 @@ the tests run directly:
 
 | Invocation | Result |
 | --- | --- |
-| `moonshine-cli --version` | 0 / `{"protocol":1,"version":"1.0.1"}` + LF / empty |
+| `moonshine-cli --version` | 0 / `{"protocol":1,"version":"21.0.0"}` + LF / empty |
 | `moonshine-cli transcribe --model DIR --input FILE [--format jsonl\|json\|text]` | 0 / protocol events / diagnostics |
 | `moonshine-cli serve --model DIR` | 0 / events on stdout, commands on stdin |
 | `moonshine-cli check --model DIR` | 0 / validation document |
@@ -279,10 +279,10 @@ CLI assets come from `.github/workflows/cli.yml`; the component release from
 ## Versioning
 
 Component versions and tags are **prefix-free SemVer**: `0.1.0`, not `v0.1.0`.
-*Bump version* commits the synchronized source metadata (`template.json`,
+*Build* bumps and synchronizes the source metadata (`template.json`,
 `package.json`, the CLI version header, class docs, the host fixture and the
-version contracts); *Build* derives the stable version from source and creates the
-tag at the accepted dispatch SHA.
+version contracts), derives the stable version from the prepared source and creates
+the tag at the accepted commit.
 
 Prefix-free tags are what the Dependency manager resolves, for example:
 
@@ -306,7 +306,7 @@ python3 scripts/workflow_contract.py --root .                                  #
 python3 scripts/workflow_contract.py --root . --repository miyako/Moonshine     # + gh metadata
 ```
 
-It requires the three canonical release workflows (`CI`, `Bump version`, `Build`),
+It requires the combined **Build** and **CI** release workflows,
 the Windows signing canary, the declared release-adjacent CLI workflow, the
 configuration in `workflow-contract.json`, matching default-branch blob hashes and
 the six repository secret *names*.
@@ -347,3 +347,23 @@ native code (Apache-2.0) and the Moonshine model (MIT). Redistribution notices a
 collected in
 [`component/Moonshine/Resources/licenses/`](component/Moonshine/Resources/licenses/).
 Models are downloaded by you and keep their own upstream licence.
+
+
+## Component package layout and releases
+
+The authoritative component version is stored in the root `Info.plist` and is
+synchronized with `package.json`, `template.json`, CLI metadata, documentation
+and host contracts. Release archives contain `<repository>.4dbase/Contents/`
+with `Contents/Info.plist` and the component resources under `Contents/`.
+
+For tool4d 20.8 host acceptance only, `scripts/test_4d.py` stages a temporary
+exact-byte runtime view with the archived `.4DZ`, `Resources`, and `Libraries`
+adjacent to one another. This view is test-only and is never substituted for the
+strict `Contents/`-based release ZIP.
+
+Run **Build** on `main` with the optional semantic `mode` input (patch is the
+default). One dispatch bumps and synchronizes the plist and other version
+surfaces, commits the prepared source, validates that exact commit, and uses
+the bumped version as the prefix-free tag. The former standalone version-bump
+workflow is no longer used. Existing tags, releases and signing policy entries
+are not rewritten.

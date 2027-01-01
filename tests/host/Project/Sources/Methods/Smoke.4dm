@@ -114,7 +114,7 @@ End if
 // literal here so a version bump cannot leave the fixture stale.
 $version:=$tool.GetVersion()
 $report.version:=New object("request"; $version; "value"; $version.value)
-If (Not($version.value.version="1.0.1"))
+If (Not($version.value.version="21.0.0"))
 	$report.success:=False
 End if
 HOST_Phase:="unsupported target"
