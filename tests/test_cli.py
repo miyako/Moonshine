@@ -13,7 +13,7 @@ STARTERS = ROOT / "cli-starters"
 CONTRACT = ROOT / "tests" / "cli-contract.json"
 ENVELOPE = b'{"protocol":1,"kind":"error"'
 # combined Build rewrites this literal; the test proves it tracks package.json.
-VERSION_ENVELOPE = '{"protocol":1,"version":"21.0.1"}'
+VERSION_ENVELOPE = '{"protocol":1,"version":"21.0.2"}'
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_cli
 
